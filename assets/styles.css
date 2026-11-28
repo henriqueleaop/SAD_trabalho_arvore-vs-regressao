@@ -1,0 +1,64 @@
+/* CardioDecision — estilos moderados sobre os componentes nativos do Streamlit. */
+:root {
+  --cd-navy: #0F172A;
+  --cd-teal: #0D9488;
+  --cd-bg: #F8FAFC;
+  --cd-surface: #FFFFFF;
+  --cd-neg: #16A34A;
+  --cd-pos: #DC2626;
+  --cd-muted: #64748B;
+  --cd-border: #E2E8F0;
+}
+
+.block-container { padding-top: 2rem; max-width: 1280px; }
+
+h1, h2, h3 { color: var(--cd-navy); letter-spacing: -0.01em; }
+
+.cd-brand { display: flex; align-items: center; gap: 0.9rem; margin-bottom: 0.25rem; }
+.cd-brand img { width: 52px; height: 52px; }
+.cd-brand .cd-name { font-size: 1.9rem; font-weight: 700; color: var(--cd-navy); line-height: 1.1; }
+.cd-brand .cd-sub { font-size: 0.95rem; color: var(--cd-muted); }
+
+.cd-page-title { font-size: 1.65rem; font-weight: 700; color: var(--cd-navy); margin: 0; }
+.cd-page-sub { color: var(--cd-muted); margin: 0.15rem 0 1rem 0; }
+
+.cd-card {
+  background: var(--cd-surface);
+  border: 1px solid var(--cd-border);
+  border-radius: 12px;
+  padding: 0.95rem 1.1rem;
+  height: 100%;
+}
+.cd-card .cd-label { color: var(--cd-muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.cd-card .cd-value { color: var(--cd-navy); font-size: 1.55rem; font-weight: 700; margin-top: 0.15rem; }
+.cd-card .cd-help { color: var(--cd-muted); font-size: 0.8rem; margin-top: 0.15rem; }
+
+.cd-result {
+  border-radius: 12px;
+  padding: 1.1rem 1.3rem;
+  border: 1px solid var(--cd-border);
+  border-left-width: 6px;
+  background: var(--cd-surface);
+}
+.cd-result.pos { border-left-color: var(--cd-pos); }
+.cd-result.neg { border-left-color: var(--cd-neg); }
+.cd-result .cd-class { font-size: 1.3rem; font-weight: 700; color: var(--cd-navy); }
+.cd-result .cd-meta { color: var(--cd-muted); font-size: 0.9rem; margin-top: 0.25rem; }
+.cd-tag { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
+.cd-tag.pos { background: #FEE2E2; color: #991B1B; }
+.cd-tag.neg { background: #DCFCE7; color: #166534; }
+.cd-tag.info { background: #CCFBF1; color: #115E59; }
+.cd-tag.warn { background: #FEF3C7; color: #92400E; }
+
+.cd-disclaimer {
+  border: 1px solid var(--cd-border);
+  background: #F1F5F9;
+  color: #334155;
+  border-radius: 10px;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.85rem;
+}
+
+.cd-step { color: var(--cd-muted); font-size: 0.85rem; }
+
+section[data-testid="stSidebar"] { border-right: 1px solid var(--cd-border); }

@@ -1,0 +1,4 @@
+# Artefatos verificados por SHA-256: preservar byte a byte (sem conversão de fim de linha).
+data/** -text
+experiments/** -text
+models/** -text

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="CardioDecision">
+  <title>CardioDecision</title>
+  <path d="M32 56 C 14 43, 5 33, 5 21 C 5 12.5, 11.5 6, 19.5 6 C 25 6, 29.5 9, 32 13.5 C 34.5 9, 39 6, 44.5 6 C 52.5 6, 59 12.5, 59 21 C 59 33, 50 43, 32 56 Z" fill="#0F172A"/>
+  <polyline points="9,30 21,30 25,22 30,40 35,16 40,34 43,30 55,30" fill="none" stroke="#2DD4BF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,9 @@
+# Versões verificadas em 2026-11-28 com Python 3.12.10 (Windows 11).
+streamlit==1.67.0
+pandas==3.1.1
+numpy==2.5.5
+scikit-learn==1.9.1
+plotly==7.2.0
+matplotlib==3.11.2
+joblib==1.6.0
+reportlab==5.1.2

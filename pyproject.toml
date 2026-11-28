@@ -1,0 +1,23 @@
+[project]
+name = "cardiodecision"
+version = "1.0.0"
+description = "Sistema de Apoio à Decisão para Classificação Preliminar de Doenças Cardíacas (projeto acadêmico)"
+requires-python = ">=3.11"
+readme = "README.md"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["B008", "E501"]  # comprimento de linha é tratado pelo ruff format
+
+[tool.ruff.lint.isort]
+known-first-party = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning:streamlit.*"]

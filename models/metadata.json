@@ -1,0 +1,286 @@
+{
+  "project": "CardioDecision",
+  "training_version": "TV-fb7d69d6f45a",
+  "trained_at": "2026-11-29T02:12:57+00:00",
+  "dataset": {
+    "name": "Heart Disease — Cleveland",
+    "repository": "UCI Machine Learning Repository (University of California, Irvine)",
+    "page_url": "https://archive.ics.uci.edu/dataset/45/heart+disease",
+    "doi": "https://doi.org/10.24432/C52P4X",
+    "file_url": "https://archive.ics.uci.edu/ml/machine-learning-databases/heart-disease/processed.cleveland.data",
+    "license": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+    "citation": "Janosi, A., Steinbrunn, W., Pfisterer, M., & Detrano, R. (1989). Heart Disease [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C52P4X",
+    "sha256": "a74b7efa387bc9d108d7d0115d831fe9b414b29ae7124f331b622b4efa0427c8",
+    "downloaded_at": "2026-11-29T02:12:57+00:00"
+  },
+  "data": {
+    "n_original": 303,
+    "n_removed": 6,
+    "n_missing_removed": 6,
+    "missing_removed_ids": [
+      "CLE-088",
+      "CLE-167",
+      "CLE-193",
+      "CLE-267",
+      "CLE-288",
+      "CLE-303"
+    ],
+    "missing_by_column": {
+      "ca": 4,
+      "thal": 2
+    },
+    "n_duplicates_removed": 0,
+    "n_conflicting_removed": 0,
+    "duplicate_policy": "Registros com os 13 atributos idênticos e mesmo rótulo: mantém-se o primeiro (menor ID), removendo as cópias. Registros idênticos com rótulos conflitantes: todas as cópias são removidas, sem escolha arbitrária de rótulo.",
+    "n_final": 297,
+    "n_train": 237,
+    "n_test": 60,
+    "class_distribution": {
+      "total": {
+        "0": 160,
+        "1": 137
+      },
+      "train": {
+        "0": 128,
+        "1": 109
+      },
+      "test": {
+        "0": 32,
+        "1": 28
+      }
+    },
+    "numeric_train_stats": {
+      "age": {
+        "min": 34.0,
+        "max": 77.0,
+        "mean": 54.77215189873418,
+        "std": 9.0323561978757
+      },
+      "trestbps": {
+        "min": 94.0,
+        "max": 200.0,
+        "mean": 132.27004219409284,
+        "std": 17.91584817071685
+      },
+      "chol": {
+        "min": 126.0,
+        "max": 564.0,
+        "mean": 249.40928270042195,
+        "std": 53.16233930374032
+      },
+      "thalach": {
+        "min": 88.0,
+        "max": 195.0,
+        "mean": 149.8438818565401,
+        "std": 22.397527824828103
+      },
+      "oldpeak": {
+        "min": 0.0,
+        "max": 6.2,
+        "mean": 1.0616033755274263,
+        "std": 1.1795944985483389
+      }
+    }
+  },
+  "features": [
+    "age",
+    "sex",
+    "cp",
+    "trestbps",
+    "chol",
+    "fbs",
+    "restecg",
+    "thalach",
+    "exang",
+    "oldpeak",
+    "slope",
+    "ca",
+    "thal"
+  ],
+  "target": "target = 0 se num == 0; target = 1 se num em {1,2,3,4}",
+  "preprocessing": {
+    "numeric_features": [
+      "age",
+      "trestbps",
+      "chol",
+      "thalach",
+      "oldpeak"
+    ],
+    "categorical_features": [
+      "sex",
+      "cp",
+      "fbs",
+      "restecg",
+      "exang",
+      "slope",
+      "ca",
+      "thal"
+    ],
+    "categorical_encoding": "OneHotEncoder(handle_unknown='ignore'), categorias fixas do dicionário de dados (codificação original Cleveland)",
+    "decision_tree_numeric": "sem transformação (passthrough)",
+    "logistic_regression_numeric": "StandardScaler ajustado apenas no treinamento",
+    "missing_values": "registros incompletos removidos antes da divisão"
+  },
+  "split": {
+    "test_size": 0.2,
+    "stratified": true,
+    "random_state": 42
+  },
+  "random_state": 42,
+  "threshold": 0.5,
+  "models": {
+    "decision_tree": {
+      "file": "decision_tree.joblib",
+      "sha256": "3de094f52f8a2be3b807bc4d8ed3e68a11f6670ddd27f18433f18a3d478b2b9f",
+      "classes": [
+        0,
+        1
+      ],
+      "positive_class_index": 1,
+      "n_transformed_features": 28,
+      "transformed_features": [
+        "num__age",
+        "num__trestbps",
+        "num__chol",
+        "num__thalach",
+        "num__oldpeak",
+        "cat__sex_0",
+        "cat__sex_1",
+        "cat__cp_1",
+        "cat__cp_2",
+        "cat__cp_3",
+        "cat__cp_4",
+        "cat__fbs_0",
+        "cat__fbs_1",
+        "cat__restecg_0",
+        "cat__restecg_1",
+        "cat__restecg_2",
+        "cat__exang_0",
+        "cat__exang_1",
+        "cat__slope_1",
+        "cat__slope_2",
+        "cat__slope_3",
+        "cat__ca_0",
+        "cat__ca_1",
+        "cat__ca_2",
+        "cat__ca_3",
+        "cat__thal_3",
+        "cat__thal_6",
+        "cat__thal_7"
+      ],
+      "complementary_cv_train_only": {
+        "precision": {
+          "mean": 0.776815556678257,
+          "std": 0.05758155759630853
+        },
+        "recall": {
+          "mean": 0.6774891774891774,
+          "std": 0.07883068148980113
+        },
+        "f1": {
+          "mean": 0.7194886143666632,
+          "std": 0.05108533163984915
+        },
+        "accuracy": {
+          "mean": 0.7593085106382979,
+          "std": 0.035423295565473245
+        }
+      },
+      "hyperparameters": {
+        "criterion": "gini",
+        "max_depth": 4,
+        "min_samples_split": 10,
+        "min_samples_leaf": 5,
+        "random_state": 42
+      },
+      "depth": 4,
+      "n_leaves": 14
+    },
+    "logistic_regression": {
+      "file": "logistic_regression.joblib",
+      "sha256": "7edd26edb1a86183277e14a2035514184b8e9ff411660dc8dc28a87c6fb7ee5a",
+      "classes": [
+        0,
+        1
+      ],
+      "positive_class_index": 1,
+      "n_transformed_features": 28,
+      "transformed_features": [
+        "num__age",
+        "num__trestbps",
+        "num__chol",
+        "num__thalach",
+        "num__oldpeak",
+        "cat__sex_0",
+        "cat__sex_1",
+        "cat__cp_1",
+        "cat__cp_2",
+        "cat__cp_3",
+        "cat__cp_4",
+        "cat__fbs_0",
+        "cat__fbs_1",
+        "cat__restecg_0",
+        "cat__restecg_1",
+        "cat__restecg_2",
+        "cat__exang_0",
+        "cat__exang_1",
+        "cat__slope_1",
+        "cat__slope_2",
+        "cat__slope_3",
+        "cat__ca_0",
+        "cat__ca_1",
+        "cat__ca_2",
+        "cat__ca_3",
+        "cat__thal_3",
+        "cat__thal_6",
+        "cat__thal_7"
+      ],
+      "complementary_cv_train_only": {
+        "precision": {
+          "mean": 0.8681637099284158,
+          "std": 0.0962274218028475
+        },
+        "recall": {
+          "mean": 0.7974025974025974,
+          "std": 0.05813773840415427
+        },
+        "f1": {
+          "mean": 0.8260046999686796,
+          "std": 0.04378066250940137
+        },
+        "accuracy": {
+          "mean": 0.8439716312056736,
+          "std": 0.04670311716426981
+        }
+      },
+      "hyperparameters": {
+        "C": 1.0,
+        "l1_ratio": 0.0,
+        "solver": "lbfgs",
+        "max_iter": 2000,
+        "random_state": 42
+      },
+      "hyperparameters_note": "Penalização L2 especificada por l1_ratio=0.0 (scikit-learn >= 1.8 descontinuou o parâmetro penalty); equivalente a penalty='l2'.",
+      "n_iter": 17
+    }
+  },
+  "cases": {
+    "n_cases": 12,
+    "per_class": 6,
+    "selection": "Pseudoaleatória (numpy default_rng, seed 42) restrita ao conjunto de teste, 6 por classe verdadeira, ordem final embaralhada. Nenhuma previsão foi utilizada na seleção.",
+    "cases_file_sha256": "efc1fa01f3479fa605c5bf36014c853a1e2910fc3dab6de1b7864835a8819688",
+    "answer_key_sha256": "9318c49f58f44824a6fbf82e392726786a68498c710123f26d6a31ea8bf244ed"
+  },
+  "library_versions": {
+    "python": "3.12.10",
+    "scikit-learn": "1.9.1",
+    "pandas": "3.1.1",
+    "numpy": "2.5.5",
+    "joblib": "1.6.0",
+    "matplotlib": "3.11.2",
+    "plotly": "7.2.0",
+    "streamlit": "1.67.0",
+    "reportlab": "5.1.2"
+  },
+  "complementary_evaluation_note": "Métricas de validação cruzada estratificada (5 dobras) calculadas apenas no conjunto de treinamento. São distintas dos 24 experimentos manuais e não utilizam o conjunto de teste."
+}
