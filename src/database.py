@@ -1,19 +1,16 @@
-"""Persistência SQLite dos experimentos oficiais e das classificações livres.
+"""Persistência SQLite dos testes salvos pelo usuário.
 
-Regras garantidas pelo próprio banco (não apenas pela interface):
-- no máximo um registro ATIVO por (caso, método, versão do treinamento);
-- previsão, probabilidade, entradas e classe verdadeira são imutáveis (trigger);
-- registros não podem ser excluídos (trigger); correções criam um novo registro e
-  marcam o anterior como 'superseded', preservando o histórico.
+Os testes novos são gravados em `free_runs`. A tabela `official_runs` guarda os registros
+anteriores à unificação do fluxo e não recebe novas inserções. Ambas são lidas como um único
+histórico: o identificador dos registros de `free_runs` é deslocado pela sequência (fixa) de
+`official_runs`, o que mantém os IDs únicos e estáveis sem reescrever dados existentes.
 """
 
 from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Iterator
 from contextlib import closing
-from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -38,28 +35,6 @@ CREATE TABLE IF NOT EXISTS official_runs (
     superseded_at     TEXT,
     correction_reason TEXT
 );
-CREATE UNIQUE INDEX IF NOT EXISTS ux_official_active
-    ON official_runs(case_id, method, training_version) WHERE status = 'active';
-
-CREATE TRIGGER IF NOT EXISTS trg_official_immutable
-BEFORE UPDATE OF case_id, method, training_version, inputs_json, predicted_class,
-                 probability, true_class, threshold, created_at ON official_runs
-BEGIN
-    SELECT RAISE(ABORT, 'Registros oficiais são imutáveis.');
-END;
-
-CREATE TRIGGER IF NOT EXISTS trg_official_no_reactivate
-BEFORE UPDATE OF status ON official_runs
-WHEN OLD.status = 'superseded'
-BEGIN
-    SELECT RAISE(ABORT, 'Registros substituídos não podem ser reativados.');
-END;
-
-CREATE TRIGGER IF NOT EXISTS trg_official_no_delete
-BEFORE DELETE ON official_runs
-BEGIN
-    SELECT RAISE(ABORT, 'Registros oficiais não podem ser excluídos.');
-END;
 
 CREATE TABLE IF NOT EXISTS free_runs (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -69,29 +44,60 @@ CREATE TABLE IF NOT EXISTS free_runs (
     predicted_class  INTEGER NOT NULL CHECK (predicted_class IN (0, 1)),
     probability      REAL    NOT NULL CHECK (probability >= 0.0 AND probability <= 1.0),
     threshold        REAL    NOT NULL,
-    created_at       TEXT    NOT NULL
+    created_at       TEXT    NOT NULL,
+    record_id        TEXT,
+    true_class       INTEGER CHECK (true_class IN (0, 1))
 );
 """
 
+# Colunas acrescentadas a bancos anteriores (migração aditiva).
+NEW_COLUMNS: dict[str, str] = {
+    "record_id": "TEXT",
+    "true_class": "INTEGER CHECK (true_class IN (0, 1))",
+}
+OFFSET_SQL = "COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'official_runs'), 0)"
 
-class DuplicateOfficialRunError(RuntimeError):
-    """Já existe registro ativo para o caso/método/versão."""
-
-
-@dataclass(frozen=True)
-class OfficialRun:
-    case_id: str
-    method: str
-    training_version: str
-    inputs: dict
-    predicted_class: int
-    probability: float
-    true_class: int
-    threshold: float
+SAVED_COLUMNS: tuple[str, ...] = (
+    "id",
+    "created_at",
+    "case_id",
+    "record_id",
+    "method",
+    "training_version",
+    "inputs_json",
+    "predicted_class",
+    "probability",
+    "true_class",
+)
 
 
 def _now() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _backup(conn: sqlite3.Connection, db_path: Path) -> None:
+    config.BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    dest_path = config.BACKUP_DIR / f"{db_path.stem}_{stamp}{db_path.suffix}"
+    with closing(sqlite3.connect(dest_path)) as dest:
+        conn.backup(dest)
+
+
+def _migrate(conn: sqlite3.Connection, db_path: Path) -> None:
+    """Acrescenta as colunas de vínculo e permite a exclusão; nenhum registro é alterado."""
+    existing = {r["name"] for r in conn.execute("PRAGMA table_info(free_runs)")}
+    missing = [c for c in NEW_COLUMNS if c not in existing]
+    has_trigger = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = 'trg_official_no_delete'"
+    ).fetchone()
+    if not missing and not has_trigger:
+        return
+    _backup(conn, db_path)
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        for column in missing:
+            conn.execute(f"ALTER TABLE free_runs ADD COLUMN {column} {NEW_COLUMNS[column]}")
+        conn.execute("DROP TRIGGER IF EXISTS trg_official_no_delete")
 
 
 def connect(db_path: Path | None = None) -> sqlite3.Connection:
@@ -101,6 +107,7 @@ def connect(db_path: Path | None = None) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
+    _migrate(conn, db_path)
     return conn
 
 
@@ -109,151 +116,27 @@ def init_db(db_path: Path | None = None) -> None:
         pass
 
 
-def _validate_run(run: OfficialRun) -> None:
-    if run.case_id not in config.CASE_IDS:
-        raise ValueError(f"Caso inválido: {run.case_id}")
-    if run.method not in config.METHODS:
-        raise ValueError(f"Método inválido: {run.method}")
-
-
-def insert_official(run: OfficialRun, db_path: Path | None = None) -> int:
-    _validate_run(run)
-    with closing(connect(db_path)) as conn:
-        try:
-            with conn:
-                cur = conn.execute(
-                    "INSERT INTO official_runs (case_id, method, training_version, inputs_json, "
-                    "predicted_class, probability, true_class, threshold, created_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (
-                        run.case_id,
-                        run.method,
-                        run.training_version,
-                        json.dumps(run.inputs, sort_keys=True),
-                        int(run.predicted_class),
-                        float(run.probability),
-                        int(run.true_class),
-                        float(run.threshold),
-                        _now(),
-                    ),
-                )
-        except sqlite3.IntegrityError as exc:
-            if "UNIQUE" in str(exc):
-                raise DuplicateOfficialRunError(
-                    f"Já existe registro ativo para {run.case_id} / {config.METHODS[run.method]}."
-                ) from exc
-            raise
-        return int(cur.lastrowid)
-
-
-def replace_official(run: OfficialRun, reason: str, db_path: Path | None = None) -> int:
-    """Substitui o registro ativo (confirmado pelo usuário), preservando o anterior."""
-    _validate_run(run)
-    if not reason or not reason.strip():
-        raise ValueError("Informe o motivo da correção.")
-    with closing(connect(db_path)) as conn:
-        with conn:  # transação única
-            old = conn.execute(
-                "SELECT id FROM official_runs WHERE case_id=? AND method=? AND "
-                "training_version=? AND status='active'",
-                (run.case_id, run.method, run.training_version),
-            ).fetchone()
-            if old is None:
-                raise LookupError("Não há registro ativo para substituir.")
-            now = _now()
-            conn.execute(
-                "UPDATE official_runs SET status='superseded', superseded_at=?, "
-                "correction_reason=? WHERE id=?",
-                (now, reason.strip(), old["id"]),
-            )
-            cur = conn.execute(
-                "INSERT INTO official_runs (case_id, method, training_version, inputs_json, "
-                "predicted_class, probability, true_class, threshold, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    run.case_id,
-                    run.method,
-                    run.training_version,
-                    json.dumps(run.inputs, sort_keys=True),
-                    int(run.predicted_class),
-                    float(run.probability),
-                    int(run.true_class),
-                    float(run.threshold),
-                    now,
-                ),
-            )
-            new_id = int(cur.lastrowid)
-            conn.execute("UPDATE official_runs SET superseded_by=? WHERE id=?", (new_id, old["id"]))
-        return new_id
-
-
-def get_active(
-    case_id: str, method: str, training_version: str, db_path: Path | None = None
-) -> dict | None:
-    with closing(connect(db_path)) as conn:
-        row = conn.execute(
-            "SELECT * FROM official_runs WHERE case_id=? AND method=? AND training_version=? "
-            "AND status='active'",
-            (case_id, method, training_version),
-        ).fetchone()
-    return dict(row) if row else None
-
-
-def official_runs_df(
-    training_version: str | None = None,
-    include_superseded: bool = False,
-    db_path: Path | None = None,
-) -> pd.DataFrame:
-    query = "SELECT * FROM official_runs WHERE 1=1"
-    params: list = []
-    if training_version is not None:
-        query += " AND training_version = ?"
-        params.append(training_version)
-    if not include_superseded:
-        query += " AND status = 'active'"
-    query += " ORDER BY case_id, method, id"
-    with closing(connect(db_path)) as conn:
-        rows = [dict(r) for r in conn.execute(query, params).fetchall()]
-    columns = [
-        "id",
-        "case_id",
-        "method",
-        "training_version",
-        "inputs_json",
-        "predicted_class",
-        "probability",
-        "true_class",
-        "threshold",
-        "created_at",
-        "status",
-        "superseded_by",
-        "superseded_at",
-        "correction_reason",
-    ]
-    return pd.DataFrame(rows, columns=columns)
-
-
-def training_versions_in_db(db_path: Path | None = None) -> list[str]:
-    with closing(connect(db_path)) as conn:
-        return [
-            r[0]
-            for r in conn.execute("SELECT DISTINCT training_version FROM official_runs ORDER BY 1")
-        ]
-
-
-def insert_free(
+def save_test(
     method: str,
     training_version: str,
     inputs: dict,
     predicted_class: int,
     probability: float,
     threshold: float,
+    record_id: str | None = None,
+    true_class: int | None = None,
     db_path: Path | None = None,
 ) -> int:
+    """Grava um teste e retorna seu identificador no histórico."""
+    if method not in config.METHODS:
+        raise ValueError(f"Método inválido: {method}")
+    if (record_id is None) != (true_class is None):
+        raise ValueError("Registro de referência e classe verdadeira devem ser informados juntos.")
     with closing(connect(db_path)) as conn, conn:
         cur = conn.execute(
             "INSERT INTO free_runs (method, training_version, inputs_json, predicted_class, "
-            "probability, threshold, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "probability, threshold, created_at, record_id, true_class) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 method,
                 training_version,
@@ -262,18 +145,48 @@ def insert_free(
                 float(probability),
                 float(threshold),
                 _now(),
+                record_id,
+                None if true_class is None else int(true_class),
             ),
         )
-        return int(cur.lastrowid)
+        offset = conn.execute(f"SELECT {OFFSET_SQL}").fetchone()[0]
+        return int(cur.lastrowid) + int(offset)
 
 
-def iter_official_counts(
-    training_version: str, db_path: Path | None = None
-) -> Iterator[tuple[str, int]]:
+def saved_tests_df(db_path: Path | None = None) -> pd.DataFrame:
+    """Histórico único de testes salvos, do mais recente para o mais antigo."""
+    common = "method, training_version, inputs_json, predicted_class, probability, true_class"
+    query = (
+        f"SELECT id, created_at, case_id, NULL AS record_id, {common} FROM official_runs "
+        f"UNION ALL SELECT id + {OFFSET_SQL}, created_at, NULL, record_id, {common} "
+        "FROM free_runs ORDER BY created_at DESC, id DESC"
+    )
     with closing(connect(db_path)) as conn:
-        for row in conn.execute(
-            "SELECT method, COUNT(*) FROM official_runs WHERE training_version=? AND "
-            "status='active' GROUP BY method",
-            (training_version,),
-        ):
-            yield row[0], int(row[1])
+        rows = [dict(r) for r in conn.execute(query)]
+    df = pd.DataFrame(rows, columns=list(SAVED_COLUMNS))
+    df["true_class"] = df["true_class"].astype("Int64")
+    return df
+
+
+def set_true_class(test_id: int, true_class: int | None, db_path: Path | None = None) -> bool:
+    """Informa (ou limpa) a classe real de um teste personalizado.
+
+    Testes com registro de referência não são alterados: a classe deles vem da base.
+    """
+    with closing(connect(db_path)) as conn, conn:
+        offset = int(conn.execute(f"SELECT {OFFSET_SQL}").fetchone()[0])
+        cur = conn.execute(
+            "UPDATE free_runs SET true_class = ? WHERE id = ? AND record_id IS NULL",
+            (true_class, test_id - offset),
+        )
+        return cur.rowcount == 1
+
+
+def delete_test(test_id: int, db_path: Path | None = None) -> bool:
+    """Exclui somente o teste indicado. Retorna False se ele não existir."""
+    with closing(connect(db_path)) as conn, conn:
+        offset = int(conn.execute(f"SELECT {OFFSET_SQL}").fetchone()[0])
+        table, row_id = (
+            ("official_runs", test_id) if test_id <= offset else ("free_runs", test_id - offset)
+        )
+        return conn.execute(f"DELETE FROM {table} WHERE id = ?", (row_id,)).rowcount == 1

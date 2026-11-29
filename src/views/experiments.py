@@ -1,109 +1,164 @@
-"""Tela: Experimentos (acompanhamento, histórico e exportação)."""
+"""Tela: Experimentos (histórico dos testes salvos, exportação e exclusão individual)."""
 
 from __future__ import annotations
 
+import json
+from datetime import datetime
+
+import pandas as pd
 import streamlit as st
 
 from src import config
-from src.database import training_versions_in_db
-from src.experiments import DONE, history_table, official_record_map, tracking_table
-from src.exports import cases_export, to_csv_bytes
+from src.database import delete_test, set_true_class
+from src.experiments import HIT, MISS, outcome, saved_tests_export
+from src.exports import to_csv_bytes
+from src.schema import FEATURES
 from src.views import common
 
+PENDING_KEY = "exp_pending"
+ROW_HEIGHT = 40
+MAX_ROWS = 31  # cabeçalho + 30 testes; acima disso a tabela rola
+ACTIONS = {"Editar classe": "class", "Detalhes": "details", "Excluir": "delete"}
+RESULT_STYLE = {
+    HIT: "background-color:#CCFBF1;color:#115E59;font-weight:600",
+    MISS: "background-color:#FEF3C7;color:#92400E;font-weight:600",
+}
 
-def _style_status(value: str) -> str:
-    if value == DONE:
-        return "background-color:#CCFBF1;color:#115E59;font-weight:600"
-    return "color:#92400E"
+
+@st.dialog("Detalhes do teste")
+def _details(test: dict) -> None:
+    st.caption(f"Teste nº {test['id']} · {config.METHODS[test['method']]}")
+    inputs = json.loads(test["inputs_json"])
+    st.dataframe(
+        [{"Atributo": f.label, "Valor": f.format_value(inputs.get(f.name))} for f in FEATURES],
+        hide_index=True,
+        height="content",
+        width="stretch",
+    )
+
+
+@st.dialog("Classe real")
+def _edit_true_class(test: dict) -> None:
+    st.caption(
+        f"Teste nº {test['id']} · {config.METHODS[test['method']]} · "
+        f"Previsão: {config.CLASS_SHORT[int(test['predicted_class'])]}"
+    )
+    options = [None, *config.CLASS_SHORT]
+    current = None if pd.isna(test["true_class"]) else int(test["true_class"])
+    value = st.radio(
+        "Classe real",
+        options,
+        index=options.index(current),
+        format_func=lambda c: "Não informada" if c is None else config.CLASS_LABELS[c],
+        label_visibility="collapsed",
+        key=f"exp_class_{test['id']}",
+    )
+    c1, c2 = st.columns(2)
+    if c1.button("Cancelar", width="stretch"):
+        st.rerun()
+    if c2.button("Salvar", type="primary", width="stretch"):
+        if set_true_class(int(test["id"]), value):
+            st.session_state["exp_notice"] = f"Classe real do teste nº {test['id']} atualizada."
+        st.rerun()
+
+
+@st.dialog("Excluir teste")
+def _confirm_delete(test: dict) -> None:
+    record = "" if pd.isna(test["record_id"]) else f" ({test['record_id']})"
+    st.write(
+        f"Excluir o teste nº {test['id']} — {config.METHODS[test['method']]}{record}? "
+        "Esta ação não pode ser desfeita."
+    )
+    c1, c2 = st.columns(2)
+    if c1.button("Cancelar", width="stretch"):
+        st.rerun()
+    if c2.button("Excluir", type="primary", width="stretch"):
+        if delete_test(int(test["id"])):
+            st.session_state["exp_notice"] = f"Teste nº {test['id']} excluído."
+        st.rerun()
+
+
+def _request(action: str, key: str, ids: list[int]) -> None:
+    """Guarda o teste clicado; a linha informada é a posição original, mesmo com ordenação."""
+    st.session_state[PENDING_KEY] = (action, ids[st.session_state[key]["row"]])
+
+
+def _table(tests: pd.DataFrame) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "ID": tests["id"],
+            "Data": [datetime.fromisoformat(v).replace(tzinfo=None) for v in tests["created_at"]],
+            "Registro": tests["record_id"],
+            "Método": tests["method"].map(config.METHODS),
+            "Classe prevista": tests["predicted_class"].map(config.CLASS_SHORT),
+            "Probabilidade": tests["probability"],
+            "Classe real": [
+                None if pd.isna(v) else config.CLASS_SHORT[int(v)] for v in tests["true_class"]
+            ],
+            "Resultado": [
+                outcome(p, t) or None
+                for p, t in zip(tests["predicted_class"], tests["true_class"], strict=True)
+            ],
+            "Editar classe": [
+                ":material/edit:" if pd.isna(r) else None for r in tests["record_id"]
+            ],
+            "Detalhes": ":material/visibility:",
+            "Excluir": ":material/delete:",
+        }
+    )
 
 
 def render() -> None:
-    common.page_header(
-        "Experimentos",
-        "Acompanhamento das 24 classificações oficiais (12 casos balanceados do conjunto de "
-        "teste × 2 métodos) realizadas pela interface.",
-    )
+    common.page_header("Experimentos")
     art = common.get_artifacts()
     if art is None:
         return
-    active = common.official_records(art.version)
-    every = common.official_records(art.version, include_superseded=True)
-    ev = common.evaluation_for(art.version)
+    notice = st.session_state.pop("exp_notice", None)
+    if notice:
+        st.toast(notice)
+    tests = common.load_saved_tests(art)
+    if tests.empty:
+        st.info("Nenhum teste salvo. Realize uma classificação e clique em **Salvar teste**.")
+        return
 
-    c1, c2, c3, c4 = st.columns(4)
-    with c1:
-        common.card("Classificações válidas", f"{ev.total} de {2 * config.N_CASES}", ev.state)
-    for col, (method, label) in zip((c2, c3), config.METHODS.items(), strict=False):
-        with col:
-            common.card(label, f"{ev.counts[method]} de {config.N_CASES}", "registros ativos")
-    with c4:
-        n_sup = int((every["status"] == "superseded").sum()) if not every.empty else 0
-        common.card("Correções", str(n_sup), "registros substituídos preservados")
-    st.progress(ev.total / (2 * config.N_CASES))
+    st.markdown(
+        "<style>.block-container { max-width: 1800px; padding-left: 2rem; padding-right: 2rem; }</style>",
+        unsafe_allow_html=True,
+    )
+    ids = [int(i) for i in tests["id"]]
+    table = _table(tests)
+    st.dataframe(
+        table.style.map(lambda v: RESULT_STYLE.get(v, ""), subset=["Resultado"]),
+        hide_index=True,
+        width="stretch",
+        height=min(len(tests) + 1, MAX_ROWS) * ROW_HEIGHT + 2,
+        row_height=ROW_HEIGHT,
+        placeholder="—",
+        column_config={
+            "ID": st.column_config.NumberColumn(width=50, alignment="left"),
+            "Data": st.column_config.DatetimeColumn(format="DD/MM/YYYY HH:mm"),
+            "Probabilidade": st.column_config.NumberColumn(format="percent", alignment="left"),
+            **{
+                name: st.column_config.ButtonColumn(
+                    width=75,
+                    type="tertiary",
+                    key=f"exp_{action}",
+                    on_click=_request,
+                    args=(action, f"exp_{action}", ids),
+                )
+                for name, action in ACTIONS.items()
+            },
+        },
+    )
 
-    other = [v for v in training_versions_in_db() if v != art.version]
-    if other:
-        st.warning(
-            "O banco contém registros de outras versões do treinamento "
-            f"({', '.join(other)}). Eles são preservados, mas não entram nas métricas "
-            "da versão atual."
-        )
+    st.download_button(
+        "Baixar testes salvos (CSV)",
+        to_csv_bytes(saved_tests_export(tests)),
+        file_name="testes_salvos.csv",
+        mime="text/csv",
+    )
 
-    left, right = st.columns([2, 3], gap="large")
-    with left:
-        st.subheader("Acompanhamento por caso")
-        rec_map = official_record_map(art.answer_key)
-        table = tracking_table(active)
-        table.insert(1, "Registro", table["Caso"].map(rec_map))
-        st.dataframe(
-            table.style.map(_style_status, subset=list(config.METHODS.values())),
-            hide_index=True,
-            width="stretch",
-            height=470,
-        )
-        st.caption(
-            "Subconjunto balanceado (6 negativos e 6 positivos) retirado dos 60 registros "
-            "do conjunto de teste."
-        )
-    with right:
-        st.subheader("Histórico das classificações oficiais")
-        show_all = st.toggle("Incluir registros substituídos", value=False)
-        hist = history_table(every if show_all else active)
-        if hist.empty:
-            st.info(
-                "Nenhuma classificação oficial registrada. Realize os experimentos na página "
-                "**Classificação**, modo **Experimento oficial**, usando o caderno de casos."
-            )
-        else:
-            view = hist.drop(columns=["Entradas"], errors="ignore").copy()
-            view["Probabilidade (classe positiva)"] = view["Probabilidade (classe positiva)"].map(
-                lambda p: f"{p * 100:.2f}%".replace(".", ",")
-            )
-            st.dataframe(view, hide_index=True, width="stretch", height=420)
-        st.caption(
-            "A classe real vem do gabarito separado e só é exibida aqui, após o registro. "
-            "Previsões e probabilidades não podem ser editadas. Para corrigir um registro, "
-            "repita a classificação do caso na página Classificação e confirme a "
-            "substituição; o registro anterior permanece no histórico."
-        )
-
-    st.subheader("Exportação")
-    e1, e2 = st.columns(2)
-    with e1:
-        st.download_button(
-            "Baixar histórico (CSV)",
-            to_csv_bytes(history_table(every)),
-            file_name="experimentos.csv",
-            mime="text/csv",
-            disabled=every.empty,
-            width="stretch",
-        )
-    with e2:
-        st.download_button(
-            "Baixar comparação por caso (CSV)",
-            to_csv_bytes(cases_export(active)),
-            file_name="comparacao_casos.csv",
-            mime="text/csv",
-            disabled=active.empty,
-            width="stretch",
-        )
+    action, test_id = st.session_state.pop(PENDING_KEY, (None, None))
+    if test_id in ids:
+        test = tests.iloc[ids.index(test_id)].to_dict()
+        {"class": _edit_true_class, "details": _details, "delete": _confirm_delete}[action](test)

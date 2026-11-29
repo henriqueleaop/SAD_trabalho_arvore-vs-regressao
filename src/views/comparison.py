@@ -1,24 +1,24 @@
-"""Tela: Comparação dos modelos (somente histórico oficial)."""
+"""Tela: Comparação dos modelos (testes salvos, em pares do mesmo registro)."""
 
 from __future__ import annotations
 
+import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
 from src import config
 from src.analysis import comparative_analysis
 from src.exports import metrics_export, metrics_table, to_csv_bytes
-from src.metrics import Metrics, format_pct
+from src.metrics import Metrics, evaluate_pairs, format_pct, format_prob
 from src.views import common
 
 PALETTE = {config.DECISION_TREE: "#0D9488", config.LOGISTIC_REGRESSION: "#0F172A"}
 
 
-def confusion_heatmap(m: Metrics, title: str, zmax: int | None = None) -> go.Figure:
+def confusion_heatmap(m: Metrics, title: str, zmax: int) -> go.Figure:
     labels = [["VN", "FP"], ["FN", "VP"]]
     z = m.matrix
     text = [[f"{labels[r][c]}<br><b>{z[r][c]}</b>" for c in range(2)] for r in range(2)]
-    scale_max = zmax if zmax is not None else max(1, config.N_CASES_PER_CLASS)
     fig = go.Figure(
         go.Heatmap(
             z=z,
@@ -29,7 +29,7 @@ def confusion_heatmap(m: Metrics, title: str, zmax: int | None = None) -> go.Fig
             textfont={"size": 18},
             colorscale=[[0, "#F8FAFC"], [1, "#5EEAD4"]],
             zmin=0,
-            zmax=scale_max,
+            zmax=zmax,
             showscale=False,
             hovertemplate="Real: %{y}<br>Prevista: %{x}<br>Quantidade: %{z}<extra></extra>",
         )
@@ -77,58 +77,47 @@ def metrics_bars(metrics: dict[str, Metrics]) -> go.Figure:
     return fig
 
 
-def render() -> None:
-    common.page_header(
-        "Comparação dos modelos",
-        "Métricas calculadas exclusivamente a partir dos 12 casos oficiais "
-        "(24 experimentos pela interface — subconjunto balanceado dos 60 registros de teste).",
+def _pairs_table(pairs: pd.DataFrame) -> pd.DataFrame:
+    dt, lr = config.DECISION_TREE, config.LOGISTIC_REGRESSION
+    return pd.DataFrame(
+        {
+            "Registro": pairs["record_id"],
+            "Classe real": pairs["true_class"].map(config.CLASS_SHORT),
+            "Previsão — Árvore": pairs[f"pred_{dt}"].map(config.CLASS_SHORT),
+            "P(1) — Árvore": pairs[f"prob_{dt}"].map(format_prob),
+            "Previsão — Regressão": pairs[f"pred_{lr}"].map(config.CLASS_SHORT),
+            "P(1) — Regressão": pairs[f"prob_{lr}"].map(format_prob),
+            "Situação": pairs["situation"],
+        }
     )
+
+
+def render() -> None:
+    common.page_header("Comparação dos modelos")
     art = common.get_artifacts()
     if art is None:
         return
-    ev = common.evaluation_for(art.version)
-    analysis = comparative_analysis(ev)
+    tests = common.load_saved_tests(art)
+    ev = evaluate_pairs(tests[tests["training_version"] == art.version])
+    metrics = ev.metrics
 
-    st.caption(
-        "Estes resultados referem-se apenas aos **12 casos oficiais** (6 negativos e 6 positivos), "
-        "que formam um subconjunto balanceado dos 60 registros de teste. Para consultar a "
-        "avaliação automática completa de todos os 60 registros de teste (mantida em separado), "
-        "acesse **Avaliação no teste (60)** no menu lateral."
+    common.cards(
+        [
+            ("Registros comparados", str(ev.n_pairs)),
+            ("Pares incompletos", str(len(ev.incomplete))),
+            ("Testes personalizados", str(ev.n_custom)),
+        ]
     )
+    st.write("")
 
-    if ev.total == 0:
-        st.info(
-            "Ainda não há experimentos oficiais registrados (0 de 24). Ausência de resultados "
-            "não equivale a desempenho de 0%. Realize as classificações na página "
-            "**Classificação** para habilitar esta comparação."
+    if ev.incomplete:
+        st.caption(
+            "Pares incompletos: "
+            + "; ".join(f"{rid} (falta {config.METHODS[m]})" for rid, m in ev.incomplete.items())
         )
+    if ev.n_pairs == 0:
+        st.info("Salve um teste de cada método para o mesmo registro de referência.")
         return
-
-    if ev.is_complete:
-        st.success(analysis["status"])
-        metrics = ev.metrics_all
-        scope = "todos os 12 casos"
-    else:
-        st.warning(analysis["status"])
-        choice = st.radio(
-            "Base da comparação parcial",
-            ["Casos comuns aos dois métodos", "Todos os registros de cada método"],
-            horizontal=True,
-        )
-        common_only = choice.startswith("Casos comuns")
-        metrics = ev.metrics_common if common_only else ev.metrics_all
-        scope = (
-            f"{len(ev.common_cases)} casos comuns"
-            if common_only
-            else " / ".join(f"{config.METHODS[m]}: {ev.counts[m]}" for m in config.METHODS)
-        )
-        for issue in ev.issues:
-            st.caption(f"• {issue}")
-
-    st.caption(
-        f"Escopo das métricas: {scope}. Classe positiva = 1 (presença). Percentuais "
-        "arredondados apenas na exibição."
-    )
 
     for method, label in config.METHODS.items():
         m = metrics[method]
@@ -138,45 +127,34 @@ def render() -> None:
             ("Recall", format_pct(m.recall)),
             ("F-Score", format_pct(m.f1)),
             ("Acurácia", format_pct(m.accuracy)),
-            ("Falsos negativos", str(m.fn)),
+            ("Verdadeiros positivos", str(m.tp)),
+            ("Verdadeiros negativos", str(m.tn)),
             ("Falsos positivos", str(m.fp)),
+            ("Falsos negativos", str(m.fn)),
         ]
-        for start in (0, 3):
-            for col, (name, value) in zip(st.columns(3), items[start : start + 3], strict=True):
-                with col:
-                    common.card(name, value, f"{m.n} casos")
+        common.cards(items, columns=4)
         st.write("")
 
+    max_cell = max(1, *(max(m.tp, m.fp, m.tn, m.fn) for m in metrics.values()))
     h1, h2 = st.columns(2, gap="large")
     for col, (method, label) in zip((h1, h2), config.METHODS.items(), strict=False):
         with col:
             st.plotly_chart(
-                confusion_heatmap(metrics[method], f"Matriz de confusão — {label}"),
+                confusion_heatmap(metrics[method], f"Matriz de confusão — {label}", zmax=max_cell),
                 width="stretch",
                 config={"displayModeBar": False},
             )
-    st.caption(
-        "Linhas: classe real; colunas: classe prevista; ordem [0, 1]. "
-        "VN = verdadeiro negativo, FP = falso positivo, FN = falso negativo, "
-        "VP = verdadeiro positivo."
-    )
-
     st.subheader("Comparação das métricas")
     st.plotly_chart(metrics_bars(metrics), width="stretch", config={"displayModeBar": False})
     st.dataframe(metrics_table(metrics).astype(str), hide_index=True, width="stretch")
-    st.caption(
-        "“não definida” indica divisão por zero (por exemplo, precisão sem nenhuma "
-        "previsão positiva)."
-    )
 
+    st.subheader("Resultados individuais")
+    st.dataframe(_pairs_table(ev.pairs), hide_index=True, width="stretch")
+
+    findings, conclusion = comparative_analysis(ev)
     st.subheader("Análise descritiva")
-    for finding in analysis["findings"]:
-        st.markdown(f"- {finding}")
-    st.markdown(analysis["context"])
-    st.markdown(f"**Conclusão:** {analysis['conclusion']}")
-    with st.expander("Limitações"):
-        for lim in analysis["limitations"]:
-            st.markdown(f"- {lim}")
+    st.markdown("\n".join(f"- {finding}" for finding in findings))
+    st.markdown(f"**Conclusão:** {conclusion}")
 
     st.download_button(
         "Baixar métricas (CSV)",

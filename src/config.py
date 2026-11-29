@@ -13,6 +13,7 @@ PROCESSED_DIR = DATA_DIR / "processed"
 MODELS_DIR = ROOT_DIR / "models"
 EXPERIMENTS_DIR = ROOT_DIR / "experiments"
 ASSETS_DIR = ROOT_DIR / "assets"
+BACKUP_DIR = ROOT_DIR / "backup"
 
 # Arquivos
 RAW_FILE = RAW_DIR / "processed.cleveland.data"
@@ -91,9 +92,3 @@ CLASS_LABELS: dict[int, str] = {
     1: "Presença de doença cardíaca",
 }
 CLASS_SHORT: dict[int, str] = {0: "Negativa", 1: "Positiva"}
-
-DISCLAIMER = (
-    "Este sistema foi desenvolvido exclusivamente para fins acadêmicos. As classificações "
-    "representam previsões computacionais baseadas em uma base de dados histórica e não "
-    "substituem avaliação, diagnóstico ou acompanhamento por profissionais de saúde."
-)

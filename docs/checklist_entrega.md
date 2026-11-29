@@ -16,7 +16,7 @@ Atualizado em 30/11/2026.
 - [x] F-Score calculado.
 - [x] Resultados comparados.
 - [x] Screenshots capturados (01–07 em docs/screenshots/).
-- [x] [Relatório PDF final gerado](../reports/relatorio_final.pdf).
+- [x] Relatório final gerado.
 - [x] [Código-fonte publicado no GitHub](https://github.com/henriqueleaop/SAD_trabalho_arvore-vs-regressao).
 - [x] Link do repositório inserido no relatório.
 - [ ] Apresentação ensaiada.

@@ -166,10 +166,10 @@ def build_casebook_pdf(cases: pd.DataFrame, output: Path, training_version: str)
         rightMargin=2 * cm,
         topMargin=1.8 * cm,
         bottomMargin=1.8 * cm,
-        title="CardioDecision — Caderno de casos manuais",
+        title="Cardio Decision — Caderno de casos manuais",
     )
     story: list = [
-        Paragraph("CardioDecision — Caderno de casos para os experimentos manuais", st["h1"]),
+        Paragraph("Cardio Decision — Caderno de casos para os experimentos manuais", st["h1"]),
         Paragraph(
             f"Versão do treinamento: <b>{_esc(training_version)}</b>. Este caderno contém os "
             "13 atributos de cada um dos 12 casos oficiais (C01 a C12), selecionados do "
@@ -208,6 +208,6 @@ def build_casebook_pdf(cases: pd.DataFrame, output: Path, training_version: str)
             Spacer(1, 10),
         ]
         story.append(KeepTogether(block))
-    deco = _page_decorator("CardioDecision — Caderno de casos manuais")
+    deco = _page_decorator("Cardio Decision — Caderno de casos manuais")
     doc.build(story, onFirstPage=deco, onLaterPages=deco)
     return output

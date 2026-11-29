@@ -12,8 +12,7 @@ import json
 import pandas as pd
 
 from src import config
-from src.experiments import comparison_by_case
-from src.metrics import Evaluation, Metrics, TestSetEvaluation
+from src.metrics import Metrics, PairedEvaluation, TestSetEvaluation
 
 CSV_KW = {"sep": ";", "decimal": ",", "index": False}
 ENCODING = "utf-8-sig"
@@ -49,10 +48,8 @@ def metrics_table(metrics: dict[str, Metrics], formatted: bool = True) -> pd.Dat
     return pd.DataFrame(rows)
 
 
-def metrics_export(evaluation: Evaluation) -> pd.DataFrame:
-    df = metrics_table(evaluation.metrics_all, formatted=False)
-    df.insert(1, "Situação", evaluation.state)
-    return df
+def metrics_export(evaluation: PairedEvaluation) -> pd.DataFrame:
+    return metrics_table(evaluation.metrics, formatted=False)
 
 
 def test_metrics_export(evaluation: TestSetEvaluation) -> pd.DataFrame:
@@ -88,10 +85,6 @@ def metadata_export(metadata: dict) -> pd.DataFrame:
         ("Versões", json.dumps(metadata["library_versions"])),
     ]
     return pd.DataFrame(rows, columns=["Item", "Valor"])
-
-
-def cases_export(records_active: pd.DataFrame) -> pd.DataFrame:
-    return comparison_by_case(records_active)
 
 
 def to_csv_bytes(df: pd.DataFrame) -> bytes:

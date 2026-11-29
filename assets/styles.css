@@ -1,4 +1,4 @@
-/* CardioDecision — estilos moderados sobre os componentes nativos do Streamlit. */
+/* Cardio Decision — estilos moderados sobre os componentes nativos do Streamlit. */
 :root {
   --cd-navy: #0F172A;
   --cd-teal: #0D9488;
@@ -14,14 +14,16 @@
 
 h1, h2, h3 { color: var(--cd-navy); letter-spacing: -0.01em; }
 
-.cd-brand { display: flex; align-items: center; gap: 0.9rem; margin-bottom: 0.25rem; }
-.cd-brand img { width: 52px; height: 52px; }
-.cd-brand .cd-name { font-size: 1.9rem; font-weight: 700; color: var(--cd-navy); line-height: 1.1; }
-.cd-brand .cd-sub { font-size: 0.95rem; color: var(--cd-muted); }
+.cd-page-title { font-size: 1.65rem; font-weight: 700; color: var(--cd-navy); margin: 0 0 0.75rem 0 !important; }
 
-.cd-page-title { font-size: 1.65rem; font-weight: 700; color: var(--cd-navy); margin: 0; }
-.cd-page-sub { color: var(--cd-muted); margin: 0.15rem 0 1rem 0; }
-
+.cd-cards {
+  display: grid;
+  grid-template-columns: repeat(var(--cd-cols), minmax(0, 1fr));
+  gap: 1rem;
+}
+@media (max-width: 900px) {
+  .cd-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .cd-card {
   background: var(--cd-surface);
   border: 1px solid var(--cd-border);
@@ -44,22 +46,6 @@ h1, h2, h3 { color: var(--cd-navy); letter-spacing: -0.01em; }
 .cd-result.neg { border-left-color: var(--cd-neg); }
 .cd-result .cd-class { font-size: 1.3rem; font-weight: 700; color: var(--cd-navy); }
 .cd-result .cd-meta { color: var(--cd-muted); font-size: 0.9rem; margin-top: 0.25rem; }
-.cd-tag { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
-.cd-tag.pos { background: #FEE2E2; color: #991B1B; }
-.cd-tag.neg { background: #DCFCE7; color: #166534; }
-.cd-tag.info { background: #CCFBF1; color: #115E59; }
-.cd-tag.warn { background: #FEF3C7; color: #92400E; }
-
-.cd-disclaimer {
-  border: 1px solid var(--cd-border);
-  background: #F1F5F9;
-  color: #334155;
-  border-radius: 10px;
-  padding: 0.7rem 0.9rem;
-  font-size: 0.85rem;
-}
-
-.cd-step { color: var(--cd-muted); font-size: 0.85rem; }
 
 .cd-ref {
   color: var(--cd-teal);
@@ -69,3 +55,6 @@ h1, h2, h3 { color: var(--cd-navy); letter-spacing: -0.01em; }
 }
 
 section[data-testid="stSidebar"] { border-right: 1px solid var(--cd-border); }
+
+.cd-tree { overflow-x: auto; background: var(--cd-surface); }
+.cd-tree img { width: 1900px; max-width: none; }

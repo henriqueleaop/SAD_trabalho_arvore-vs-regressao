@@ -1,5 +1,5 @@
 @echo off
-rem Abre o CardioDecision a partir de uma copia temporaria (nao altera os experimentos).
+rem Abre o Cardio Decision a partir de uma copia temporaria (nao altera os experimentos).
 rem Usa, nesta ordem: python\ (versao portatil), .venv, ou cria o .venv e instala tudo.
 rem Uso: apresentar.bat [sem-navegador]
 setlocal
@@ -8,7 +8,7 @@ set "COPIA=%TEMP%\CardioDecision_apresentacao"
 set "PORTA=8510"
 set "PYTHONUTF8=1"
 set "PYTHONDONTWRITEBYTECODE=1"
-title CardioDecision - apresentacao (nao feche esta janela)
+title Cardio Decision - apresentacao (nao feche esta janela)
 
 netstat -ano | findstr /r /c:":%PORTA% .*LISTENING" >nul
 if not errorlevel 1 goto ja_aberto
@@ -40,7 +40,7 @@ echo Instalando dependencias, aguarde alguns minutos...
 if errorlevel 1 goto falha_instalacao
 
 :iniciar
-echo Iniciando o CardioDecision...
+echo Iniciando o Cardio Decision...
 robocopy "%ORIGEM%" "%COPIA%" /MIR /XD "%~dp0python" .venv .git .ruff_cache __pycache__ backup /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 goto falha_copia
 cd /d "%COPIA%"

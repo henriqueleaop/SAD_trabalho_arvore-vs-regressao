@@ -1,4 +1,4 @@
-"""CardioDecision — ponto de entrada da interface Streamlit.
+"""Cardio Decision — ponto de entrada da interface Streamlit.
 
 Execute com:  python -m streamlit run app.py
 Os modelos são carregados já treinados (scripts/setup.py); nada é treinado aqui.
@@ -7,7 +7,7 @@ Os modelos são carregados já treinados (scripts/setup.py); nada é treinado aq
 import streamlit as st
 
 st.set_page_config(
-    page_title="CardioDecision",
+    page_title="Cardio Decision",
     page_icon=":material/monitor_heart:",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -64,5 +64,4 @@ pages = [
     ),
 ]
 nav = st.navigation(pages, position="sidebar")
-common.sidebar_status(common.get_artifacts())
 nav.run()

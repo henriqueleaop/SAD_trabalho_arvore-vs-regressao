@@ -14,7 +14,7 @@ import _bootstrap  # noqa: F401
 
 from src import config
 from src.casebook import build_casebook_pdf
-from src.database import official_runs_df
+from src.database import saved_tests_df
 from src.experiments import load_cases
 from src.training import ArtifactPaths, artifacts_exist, run_training
 
@@ -41,11 +41,12 @@ def train(force: bool = False) -> dict | None:
         and previous_version != metadata["training_version"]
         and config.DB_FILE.exists()
     ):
-        old = official_runs_df(previous_version)
+        tests = saved_tests_df()
+        old = tests[tests["training_version"] == previous_version]
         if not old.empty:
             print(
                 f"ATENÇÃO: nova versão {metadata['training_version']} difere da anterior "
-                f"{previous_version}. Os {len(old)} registros oficiais anteriores foram "
+                f"{previous_version}. Os {len(old)} testes anteriores foram "
                 "preservados no banco, associados à versão antiga, e NÃO serão misturados."
             )
     d = metadata["data"]

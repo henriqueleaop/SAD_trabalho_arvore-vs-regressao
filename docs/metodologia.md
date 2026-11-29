@@ -1,4 +1,4 @@
-# Metodologia — CardioDecision
+# Metodologia — Cardio Decision
 
 Documento para que os integrantes compreendam e defendam cada decisão. Os números citados vêm de `models/metadata.json` (versão `TV-fb7d69d6f45a`).
 
@@ -81,17 +81,15 @@ Classe 1 se `P(classe 1) ≥ 0,5`; caso contrário, classe 0 — para os dois m�
 
 ## 10. Estratégia experimental
 
-- **Experimentos oficiais pela interface (12 casos × 2 métodos = 24 classificações):**
-  - 12 casos selecionados **somente do conjunto de teste**: 6 da classe 0 e 6 da classe 1 (subconjunto balanceado dos 60 registros de teste), por sorteio pseudoaleatório reprodutível (`numpy.random.default_rng(42)`) sobre os IDs ordenados, com embaralhamento final; identificadores `C01`–`C12` vinculados aos respectivos `CLE-NNN`.
-  - A seleção usa apenas a classe verdadeira: nenhuma previsão, probabilidade ou concordância entre modelos foi calculada sobre esses casos durante a preparação.
-  - Na tela **Classificação**, selecionar um caso exibe os 13 atributos de referência diretamente abaixo dos respectivos campos (sem revelar a classe verdadeira), permitindo digitação manual ou preenchimento opcional por botão (que apenas transfere os valores, sem escolher algoritmo, classificar ou registrar). O caderno (`experiments/casos_manuais.pdf`) permanece disponível como apoio; o gabarito (`experiments/gabarito.csv`) é consultado apenas no backend para registro e apuração das métricas.
-  - Cada caso é classificado pelos dois métodos pela interface mediante clique explícito em **Realizar classificação**. O sistema confere a correspondência dos 13 valores antes de classificar e registrar, impedindo duplicidade por caso/método.
+- **Testes salvos pela interface:**
+  - Na tela **Classificação**, o usuário informa os 13 atributos ou seleciona um dos 60 registros de teste como referência. A seleção exibe os valores (sem revelar a classe verdadeira) e o preenchimento pelo botão apenas transfere os valores.
+  - A classificação ocorre em **Realizar classificação** e só é gravada em **Salvar teste**. O teste é vinculado ao registro (`CLE-NNN`) e à classe verdadeira somente quando os 13 valores classificados são os da referência selecionada; nos demais casos é personalizado e a classe real pode ser informada depois, na tela **Experimentos** (exibe acerto ou erro, mas não entra na comparação pareada). Um registro já salvo com um método deixa de aparecer na lista de referências daquele método.
+  - A tela **Experimentos** lista, exporta e exclui individualmente os testes salvos. Os 24 registros dos 12 casos `C01`–`C12` (6 por classe, sorteados com `numpy.random.default_rng(42)` apenas do conjunto de teste) integram esse histórico.
+  - A tela **Comparação dos modelos** usa somente pares completos: um resultado de cada método para o mesmo registro de referência (o mais recente, se houver repetição).
 - **Avaliação automática no conjunto de teste completo (60 registros):**
-  - Seção independente (**Avaliação no teste (60)**) que aplica os dois modelos já treinados exatamente aos mesmos 60 registros reservados no split 80/20 (`data/processed/divisao_treino_teste.csv`, `subset = teste`), sem alterar modelos nem misturar os resultados aos 24 experimentos da interface.
+  - Seção independente (**Avaliação no teste (60)**) que aplica os dois modelos já treinados exatamente aos mesmos 60 registros reservados no split 80/20 (`data/processed/divisao_treino_teste.csv`, `subset = teste`), sem alterar modelos nem misturar os resultados aos testes salvos.
   - Os rótulos reais do conjunto de teste são usados exclusivamente para avaliação (nunca para treino, ajuste de hiperparâmetros ou seleção de casos).
-- **Classificação livre / demonstração:**
-  - Permite informar livremente os 13 atributos ou consultar qualquer um dos 60 registros de teste como referência (sem revelar o rótulo). As execuções livres são gravadas em `free_runs`, totalmente separadas dos experimentos oficiais e das métricas.
-- **Avaliação complementar no treinamento:** validação cruzada estratificada de 5 dobras **somente nos 237 registros de treinamento** (registrada em `metadata.json`, exibida em **Base de dados**).
+- **Avaliação complementar no treinamento:** validação cruzada estratificada de 5 dobras **somente nos 237 registros de treinamento** (registrada em `metadata.json`).
 
 ## 11. Métricas
 
@@ -108,7 +106,7 @@ Classe positiva = 1. Matriz de confusão com `labels=[0, 1]` (linhas: real; colu
 - Acurácia = (VP + VN) / total.
 - Especificidade = VN / (VN + FP).
 
-Divisões por zero são exibidas como “não definida” (o scikit-learn é chamado com `zero_division=np.nan`), nunca como 0%. Ausência de resultados não é desempenho de 0%. Arredondamento só na exibição (duas casas). Validação final: 12 registros válidos por método, mesmos casos, VP+FN = 6 e VN+FP = 6.
+Divisões por zero são exibidas como “não definida” (o scikit-learn é chamado com `zero_division=np.nan`), nunca como 0%. Ausência de resultados não é desempenho de 0%. Arredondamento só na exibição (duas casas).
 
 ## 12. Prevenção de vazamento de dados
 

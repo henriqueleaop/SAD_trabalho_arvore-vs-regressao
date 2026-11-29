@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 
 import plotly.graph_objects as go
@@ -11,25 +12,22 @@ from src import config
 from src.explainability import (
     logistic_coefficients,
     tree_feature_importance,
-    tree_figure,
     tree_rules,
+    tree_svg,
 )
 from src.exports import metadata_export, to_csv_bytes
 from src.schema import FEATURES
 from src.views import common
 
 
-@st.cache_resource(show_spinner="Desenhando a árvore treinada…")
-def _tree_fig(version: str):
+@st.cache_data(show_spinner="Desenhando a árvore treinada…")
+def _tree_svg_b64(version: str) -> str:
     art = common.get_artifacts()
-    return tree_figure(art.models[config.DECISION_TREE])
+    return base64.b64encode(tree_svg(art.models[config.DECISION_TREE])).decode()
 
 
 def render() -> None:
-    common.page_header(
-        "Base de dados",
-        "Origem, processamento, dicionário de atributos e configuração dos modelos.",
-    )
+    common.page_header("Base de dados")
     art = common.get_artifacts()
     if art is None:
         return
@@ -46,18 +44,15 @@ def render() -> None:
         f"- **SHA-256 do arquivo:** `{md['dataset']['sha256']}`"
     )
 
-    c = st.columns(5)
-    vals = [
-        ("Originais", d["n_original"], "registros no arquivo"),
-        ("Removidos", d["n_removed"], f"{d['n_missing_removed']} com ausentes"),
-        ("Após limpeza", d["n_final"], "registros utilizados"),
-        ("Treinamento", d["n_train"], "80% estratificado"),
-        ("Teste", d["n_test"], "20% estratificado"),
-    ]
-    for col, (label, value, help_text) in zip(c, vals, strict=False):
-        with col:
-            common.card(label, str(value), help_text)
-
+    common.cards(
+        [
+            ("Originais", str(d["n_original"])),
+            ("Removidos", str(d["n_removed"])),
+            ("Após limpeza", str(d["n_final"])),
+            ("Treinamento", str(d["n_train"])),
+            ("Teste", str(d["n_test"])),
+        ]
+    )
     st.write("")
     left, right = st.columns([2, 3], gap="large")
     with left:
@@ -81,7 +76,6 @@ def render() -> None:
             plot_bgcolor="rgba(0,0,0,0)",
         )
         st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
-        st.caption("Alvo binário: num = 0 → ausência; num ∈ {1, 2, 3, 4} → presença.")
     with right:
         st.markdown("**Metodologia de pré-processamento**")
         st.markdown(
@@ -164,35 +158,14 @@ def render() -> None:
                 plot_bgcolor="rgba(0,0,0,0)",
             )
             st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
-            st.caption(
-                "P(y=1|x) = 1 / (1 + e^(−z)), z = β₀ + Σ βⱼxⱼ. Coeficientes indicam "
-                "associação estatística no espaço padronizado/one-hot, não causalidade."
-            )
     with st.expander("Visualizar a Árvore de Decisão treinada"):
-        st.pyplot(_tree_fig(art.version), width="stretch")
+        st.markdown(
+            '<div class="cd-tree"><img alt="Árvore de Decisão treinada" '
+            f'src="data:image/svg+xml;base64,{_tree_svg_b64(art.version)}"></div>',
+            unsafe_allow_html=True,
+        )
     with st.expander("Regras da Árvore de Decisão em texto"):
         st.code("\n".join(tree_rules(art.models[config.DECISION_TREE])), language=None)
-    with st.expander("Avaliação complementar (validação cruzada apenas no treinamento)"):
-        st.caption(md["complementary_evaluation_note"])
-        rows = []
-        for method, label in config.METHODS.items():
-            cv = md["models"][method]["complementary_cv_train_only"]
-            rows.append(
-                {
-                    "Método": label,
-                    **{k: f"{v['mean'] * 100:.2f}% ± {v['std'] * 100:.2f}" for k, v in cv.items()},
-                }
-            )
-        st.dataframe(rows, hide_index=True, width="stretch")
-
-    st.subheader("Limitações da base")
-    st.markdown(
-        "- Base histórica (fim da década de 1980) e relativamente pequena.\n"
-        "- Uma única instituição de origem (Cleveland Clinic Foundation); sem validação "
-        "externa.\n"
-        "- Possíveis vieses de seleção e registro; codificações clínicas antigas.\n"
-        "- Não é adequada para uso clínico real."
-    )
     st.download_button(
         "Baixar metadados do treinamento (CSV)",
         to_csv_bytes(metadata_export(md)),

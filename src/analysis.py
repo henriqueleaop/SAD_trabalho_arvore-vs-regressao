@@ -3,38 +3,11 @@
 from __future__ import annotations
 
 from src import config
-from src.metrics import Evaluation, Metrics, format_pct
+from src.metrics import Metrics, PairedEvaluation, format_pct
 
 DT = config.DECISION_TREE
 LR = config.LOGISTIC_REGRESSION
 NAMES = config.METHODS
-
-LIMITATIONS: tuple[str, ...] = (
-    "A base de dados é relativamente pequena (Cleveland, 303 registros originais).",
-    "Os dados são históricos (coletados no fim da década de 1980) e não refletem a prática "
-    "clínica contemporânea.",
-    "Não houve validação clínica contemporânea nem validação externa em outra população.",
-    "O experimento pela interface contém apenas 12 casos por método.",
-    "A seleção dos casos é balanceada (6 positivos e 6 negativos) e não representa a "
-    "prevalência real da doença.",
-    "Pode haver vieses de amostragem e de registro na base original, limitando a generalização.",
-    "As probabilidades estimadas não estão necessariamente calibradas para uso clínico.",
-    "Não há evidências suficientes para afirmar superioridade estatística ou clínica de um "
-    "algoritmo sobre o outro.",
-)
-
-INTERPRETABILITY = (
-    "Quanto à interpretabilidade, a Árvore de Decisão expõe regras explícitas e o caminho "
-    "percorrido em cada classificação, enquanto a Regressão Logística permite decompor o logit "
-    "em contribuições aditivas dos atributos transformados. Ambas são interpretáveis, porém de "
-    "formas diferentes; os coeficientes indicam associações estatísticas, não causalidade."
-)
-
-CONTEXT = (
-    "Em aplicações de triagem, falsos negativos (casos com doença classificados como ausência) "
-    "costumam representar uma preocupação importante, pois podem atrasar investigações; falsos "
-    "positivos também têm consequências, como exames adicionais e ansiedade desnecessária."
-)
 
 
 def _cmp(a: float | None, b: float | None, name: str, higher_better: bool = True) -> str | None:
@@ -62,44 +35,10 @@ def _cmp_count(a: int, b: int, name: str) -> str:
     )
 
 
-def comparative_analysis(evaluation: Evaluation) -> dict[str, list[str] | str]:
-    """Retorna {'status', 'findings', 'context', 'limitations', 'conclusion'}."""
-    if evaluation.total == 0:
-        return {
-            "status": "Nenhum experimento oficial registrado. A análise será gerada a partir "
-            "dos registros efetivos.",
-            "findings": [],
-            "context": CONTEXT,
-            "limitations": list(LIMITATIONS),
-            "conclusion": "Sem resultados; nenhuma conclusão pode ser apresentada.",
-        }
-    complete = evaluation.is_complete
-    metrics = evaluation.metrics_all if complete else evaluation.metrics_common
-    a: Metrics = metrics[DT]
-    b: Metrics = metrics[LR]
-    if complete:
-        status = (
-            "Experimento concluído: os dois métodos foram avaliados nos mesmos "
-            f"{config.N_CASES} casos."
-        )
-    else:
-        status = (
-            f"Resultados PARCIAIS ({evaluation.total} de {2 * config.N_CASES} "
-            f"classificações). A comparação abaixo considera apenas os "
-            f"{len(evaluation.common_cases)} casos avaliados pelos dois métodos. "
-            "Nenhuma conclusão definitiva é apresentada."
-        )
-    if a.n == 0:
-        return {
-            "status": status,
-            "findings": [
-                "Ainda não há casos avaliados pelos dois métodos para comparação pareada."
-            ],
-            "context": CONTEXT,
-            "limitations": list(LIMITATIONS),
-            "conclusion": "Conclusão pendente até a realização dos 24 experimentos.",
-        }
-
+def comparative_analysis(evaluation: PairedEvaluation) -> tuple[list[str], str]:
+    """Retorna (constatações, conclusão) sobre os pares completos."""
+    a: Metrics = evaluation.metrics[DT]
+    b: Metrics = evaluation.metrics[LR]
     findings = [
         _cmp(a.recall, b.recall, "Recall (sensibilidade)"),
         _cmp_count(a.fn, b.fn, "Falsos negativos"),
@@ -109,35 +48,17 @@ def comparative_analysis(evaluation: Evaluation) -> dict[str, list[str] | str]:
         _cmp(a.specificity, b.specificity, "Especificidade"),
         _cmp_count(a.fp, b.fp, "Falsos positivos"),
     ]
-    findings = [f for f in findings if f]
-
-    trade_offs: list[str] = []
+    has_trade_off = False
     if None not in (a.precision, b.precision, a.recall, b.recall):
-        if a.precision > b.precision and a.recall < b.recall:
-            trade_offs.append(f"{NAMES[DT]} obteve maior precisão, mas menor recall.")
-        if b.precision > a.precision and b.recall < a.recall:
-            trade_offs.append(f"{NAMES[LR]} obteve maior precisão, mas menor recall.")
-    findings.extend(trade_offs)
-    findings.append(INTERPRETABILITY)
-
-    if not complete:
-        conclusion = "Conclusão pendente até a realização e validação dos 24 experimentos."
-    else:
-        conclusion = _conclusion(a, b, bool(trade_offs))
-    return {
-        "status": status,
-        "findings": findings,
-        "context": CONTEXT,
-        "limitations": list(LIMITATIONS),
-        "conclusion": conclusion,
-    }
+        for x, y, name in ((a, b, NAMES[DT]), (b, a, NAMES[LR])):
+            if x.precision > y.precision and x.recall < y.recall:
+                findings.append(f"{name} obteve maior precisão, mas menor recall.")
+                has_trade_off = True
+    return [f for f in findings if f], _conclusion(a, b, has_trade_off)
 
 
 def _conclusion(a: Metrics, b: Metrics, has_trade_off: bool) -> str:
-    scope = (
-        "Esta conclusão restringe-se ao desempenho observado nos 12 casos do experimento "
-        "acadêmico e não permite generalização clínica ou estatística."
-    )
+    scope = f"Vale apenas para os {a.n} registros comparados."
     same = (a.tp, a.fp, a.tn, a.fn) == (b.tp, b.fp, b.tn, b.fn)
     if same:
         return (
@@ -148,7 +69,7 @@ def _conclusion(a: Metrics, b: Metrics, has_trade_off: bool) -> str:
         fewer = DT if a.fn < b.fn else LR
         other = LR if fewer == DT else DT
         text = (
-            f"No experimento, {NAMES[fewer]} produziu menos falsos negativos "
+            f"{NAMES[fewer]} produziu menos falsos negativos "
             f"({min(a.fn, b.fn)} contra {max(a.fn, b.fn)}) e, portanto, maior recall, "
             f"identificando mais casos positivos que a {NAMES[other]}. "
         )

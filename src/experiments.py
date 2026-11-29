@@ -1,6 +1,6 @@
-"""Casos oficiais, gabarito, validação estrutural e de transcrição, acompanhamento.
+"""Referências do conjunto de teste, casos do treinamento e histórico de testes salvos.
 
-Nenhuma função deste módulo chama o modelo sobre os casos oficiais.
+Nenhuma função deste módulo chama os modelos.
 """
 
 from __future__ import annotations
@@ -8,17 +8,19 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Mapping
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
 from src import config
+from src.database import saved_tests_df
 from src.dataset import sha256_file
-from src.schema import FEATURE_NAMES, FEATURES_BY_NAME, RECORD_ID
+from src.schema import FEATURE_NAMES, FEATURES, FEATURES_BY_NAME, RECORD_ID, TARGET
 
-PENDING = "Pendente"
-DONE = "Registrado"
+HIT = "Acerto"
+MISS = "Erro"
 
 
 def load_cases(path: Path = config.CASES_FILE) -> pd.DataFrame:
@@ -37,25 +39,6 @@ def load_answer_key(path: Path = config.ANSWER_KEY_FILE) -> pd.DataFrame:
     if not path.exists():
         raise FileNotFoundError(f"Gabarito ausente: {path}")
     return pd.read_csv(path, dtype={"case_id": str, RECORD_ID: str})
-
-
-def true_class_for(case_id: str, answer_key: pd.DataFrame) -> int:
-    row = answer_key.loc[answer_key["case_id"] == case_id, "true_class"]
-    if len(row) != 1:
-        raise KeyError(f"Caso {case_id} ausente ou duplicado no gabarito.")
-    return int(row.iloc[0])
-
-
-def case_values(case_id: str, cases: pd.DataFrame) -> dict[str, float | int]:
-    row = cases.loc[cases["case_id"] == case_id]
-    if len(row) != 1:
-        raise KeyError(f"Caso {case_id} não encontrado.")
-    r = row.iloc[0]
-    out: dict[str, float | int] = {}
-    for name in FEATURE_NAMES:
-        feat = FEATURES_BY_NAME[name]
-        out[name] = round(float(r[name]), feat.decimals) if feat.is_numeric else int(r[name])
-    return out
 
 
 def official_record_map(answer_key: pd.DataFrame) -> dict[str, str]:
@@ -79,8 +62,16 @@ def test_record_values(record_id: str, test_df: pd.DataFrame) -> dict[str, float
     return out
 
 
+def true_class_of_record(record_id: str, test_df: pd.DataFrame) -> int:
+    """Classe verdadeira de um registro do conjunto de teste (uso interno, no salvamento)."""
+    row = test_df.loc[test_df[RECORD_ID] == record_id, TARGET]
+    if len(row) != 1:
+        raise KeyError(f"Registro {record_id} não encontrado no conjunto de teste.")
+    return int(row.iloc[0])
+
+
 def compare_transcription(expected: Mapping[str, Any], typed: Mapping[str, Any]) -> list[str]:
-    """Retorna os atributos digitados que divergem do caderno (comparação decimal tolerante)."""
+    """Retorna os atributos digitados que divergem da referência (comparação decimal tolerante)."""
     mismatched: list[str] = []
     for name in FEATURE_NAMES:
         feat = FEATURES_BY_NAME[name]
@@ -137,83 +128,57 @@ def validate_case_artifacts(
     return problems
 
 
-def tracking_table(records: pd.DataFrame) -> pd.DataFrame:
-    """Tabela Caso × Método com status Pendente/Registrado."""
-    rows = []
-    for case_id in config.CASE_IDS:
-        row = {"Caso": case_id}
-        for method, label in config.METHODS.items():
-            has = (not records.empty) and bool(
-                ((records["case_id"] == case_id) & (records["method"] == method)).any()
-            )
-            row[label] = DONE if has else PENDING
-        rows.append(row)
-    return pd.DataFrame(rows)
-
-
-def comparison_by_case(records: pd.DataFrame) -> pd.DataFrame:
-    """Caso | Classe real | Previsão/probabilidade de cada método (apenas registros ativos)."""
-    rows = []
-    for case_id in config.CASE_IDS:
-        sub = records[records["case_id"] == case_id] if not records.empty else records
-        if sub.empty:
-            continue
-        row: dict[str, Any] = {
-            "Caso": case_id,
-            "Classe real": config.CLASS_SHORT[int(sub["true_class"].iloc[0])],
-        }
-        for method, label in config.METHODS.items():
-            r = sub[sub["method"] == method]
-            if r.empty:
-                row[f"Previsão — {label}"] = PENDING
-                row[f"Probabilidade — {label}"] = None
-                row[f"Acerto — {label}"] = None
-            else:
-                rr = r.iloc[0]
-                row[f"Previsão — {label}"] = config.CLASS_SHORT[int(rr["predicted_class"])]
-                row[f"Probabilidade — {label}"] = float(rr["probability"])
-                row[f"Acerto — {label}"] = (
-                    "Sim" if int(rr["predicted_class"]) == int(rr["true_class"]) else "Não"
-                )
-        rows.append(row)
-    return pd.DataFrame(rows)
-
-
-def history_table(records: pd.DataFrame) -> pd.DataFrame:
-    if records.empty:
-        return pd.DataFrame(
-            columns=[
-                "ID",
-                "Data e hora",
-                "Caso",
-                "Método",
-                "Classe prevista",
-                "Probabilidade (classe positiva)",
-                "Classe real",
-                "Resultado",
-                "Estado",
-                "Versão do treinamento",
-            ]
-        )
-    df = pd.DataFrame(
-        {
-            "ID": records["id"],
-            "Data e hora": records["created_at"],
-            "Caso": records["case_id"],
-            "Método": records["method"].map(config.METHODS),
-            "Classe prevista": records["predicted_class"].map(config.CLASS_SHORT),
-            "Probabilidade (classe positiva)": records["probability"],
-            "Classe real": records["true_class"].map(config.CLASS_SHORT),
-            "Resultado": [
-                ("Correto" if p == t else "Incorreto")
-                for p, t in zip(records["predicted_class"], records["true_class"], strict=False)
-            ],
-            "Estado": records["status"].map({"active": "Ativo", "superseded": "Substituído"}),
-            "Versão do treinamento": records["training_version"],
-        }
-    )
-    if "correction_reason" in records:
-        df["Motivo da correção"] = records["correction_reason"].fillna("")
-    if "inputs_json" in records:
-        df["Entradas"] = records["inputs_json"].map(lambda s: json.dumps(json.loads(s)))
+def saved_tests(answer_key: pd.DataFrame, db_path: Path | None = None) -> pd.DataFrame:
+    """Testes salvos; nos registros antigos, o caso (C01–C12) é convertido em CLE-NNN."""
+    df = saved_tests_df(db_path)
+    from_case = df["case_id"].map(official_record_map(answer_key))
+    df["record_id"] = df["record_id"].where(df["record_id"].notna(), from_case)
     return df
+
+
+def saved_records(tests: pd.DataFrame, method: str, training_version: str) -> set[str]:
+    """Registros de referência que já têm teste salvo com o método (nesta versão do modelo)."""
+    mask = (tests["method"] == method) & (tests["training_version"] == training_version)
+    return set(tests.loc[mask, "record_id"].dropna())
+
+
+def outcome(predicted_class: int, true_class: Any) -> str:
+    """Acerto ou erro; vazio quando a classe verdadeira não é conhecida."""
+    if pd.isna(true_class):
+        return ""
+    return HIT if int(predicted_class) == int(true_class) else MISS
+
+
+def format_datetime(iso: str) -> str:
+    return datetime.fromisoformat(iso).strftime("%d/%m/%Y %H:%M:%S")
+
+
+def saved_tests_export(tests: pd.DataFrame) -> pd.DataFrame:
+    """Uma linha por teste salvo, com os 13 atributos utilizados."""
+    inputs = [json.loads(s) for s in tests["inputs_json"]]
+    data: dict[str, list] = {
+        "ID": list(tests["id"]),
+        "Data e hora": [format_datetime(v) for v in tests["created_at"]],
+        "Registro": ["" if pd.isna(v) else v for v in tests["record_id"]],
+        "Método": [config.METHODS[m] for m in tests["method"]],
+        "Classe prevista": [config.CLASS_SHORT[int(v)] for v in tests["predicted_class"]],
+        "Probabilidade (classe positiva)": list(tests["probability"]),
+        "Classe real": [
+            "" if pd.isna(v) else config.CLASS_SHORT[int(v)] for v in tests["true_class"]
+        ],
+        "Resultado": [
+            outcome(p, t)
+            for p, t in zip(tests["predicted_class"], tests["true_class"], strict=True)
+        ],
+        "Versão do modelo": list(tests["training_version"]),
+    }
+    for feat in FEATURES:
+        header = f"{feat.label} ({feat.unit})" if feat.unit else feat.label
+        values = [row.get(feat.name) for row in inputs]
+        if feat.is_numeric and feat.decimals == 0:
+            data[header] = [None if v is None else int(v) for v in values]
+        elif feat.is_numeric:
+            data[header] = values
+        else:
+            data[header] = ["" if v is None else feat.format_value(v) for v in values]
+    return pd.DataFrame(data)

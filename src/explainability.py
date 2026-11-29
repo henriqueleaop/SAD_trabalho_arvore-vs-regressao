@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import io
 import math
+import textwrap
 from dataclasses import dataclass
 
 import matplotlib
@@ -150,33 +152,39 @@ def tree_rules(pipe: Pipeline) -> list[str]:
     return lines
 
 
-def tree_figure(
-    pipe: Pipeline,
-    figsize: tuple[float, float] = (22, 10),
-    fontsize: int = 8,
-    compact: bool = False,
-):
-    """Desenha a árvore efetivamente treinada.
-
-    compact=True omite impureza e contagens (mantém condições e classe) para caber no PDF.
-    """
+def tree_svg(pipe: Pipeline) -> bytes:
+    """Desenho vetorial da árvore efetivamente treinada, com regras e classes em português."""
     model = pipe.named_steps["model"]
-    names = [transformed_feature_label(n) for n in transformed_names(pipe)]
-    fig, ax = plt.subplots(figsize=figsize, dpi=110)
-    plot_tree(
-        model,
-        feature_names=names,
-        class_names=["Ausência", "Presença"],
-        filled=True,
-        rounded=True,
-        impurity=not compact,
-        label="root" if compact else "all",
-        proportion=False,
-        fontsize=fontsize,
-        ax=ax,
-    )
-    fig.tight_layout()
-    return fig
+    tree = model.tree_
+    names = transformed_names(pipe)
+    pos_idx = [int(c) for c in model.classes_].index(config.POSITIVE_CLASS)
+
+    def node_text(node: int) -> str:
+        n = int(tree.n_node_samples[node])
+        counts = tree.value[node][0]
+        p_pos = float(counts[pos_idx] / counts.sum())
+        positive = f"{p_pos * 100:.1f}".replace(".", ",")
+        stats = f"n = {n}\n{positive}% positivos"
+        if tree.children_left[node] == tree.children_right[node]:
+            label = config.CLASS_SHORT[int(p_pos >= config.THRESHOLD)]
+            return f"{label}\n{stats}"
+        rule = describe_condition(names[tree.feature[node]], float(tree.threshold[node]), True)
+        return "\n".join([*textwrap.wrap(rule, 18), stats])
+
+    with plt.rc_context({"svg.fonttype": "path"}):
+        fig, ax = plt.subplots(figsize=(20, 10))
+        annotations = plot_tree(model, filled=True, rounded=True, node_ids=True, fontsize=11, ax=ax)
+        for ann in annotations:
+            text = ann.get_text().strip()
+            if text.startswith("node #"):
+                ann.set_text(node_text(int(text.split("\n")[0].removeprefix("node #"))))
+            else:
+                ann.set_text({"True": "Sim", "False": "Não"}.get(text, text))
+        fig.tight_layout()
+        buffer = io.BytesIO()
+        fig.savefig(buffer, format="svg", bbox_inches="tight")
+        plt.close(fig)
+    return buffer.getvalue()
 
 
 # ----------------------------------------------------------------- Regressão Logística

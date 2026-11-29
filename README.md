@@ -1,4 +1,4 @@
-# CardioDecision
+# Cardio Decision
 
 Trabalho da disciplina de Sistemas de Apoio à Decisão (IFMG, 2026).
 
@@ -23,10 +23,10 @@ python -m venv .venv
 
 ## Como usar
 
-1. **Classificação:** permite alternar entre **Experimento oficial** (12 casos balanceados retirados dos 60 registros de teste, identificados como `C01`–`C12` e respectivo `CLE-NNN`) e **Classificação livre / demonstração** (entrada manual livre ou consulta opcional a qualquer um dos 60 registros de teste). Ao selecionar um caso, os 13 atributos de referência aparecem logo abaixo dos respectivos campos (sem revelar a classe verdadeira), com um botão opcional para transferir os valores ao formulário sem executar a classificação.
-2. **Experimentos:** acompanha o progresso das 24 classificações oficiais (12 casos × 2 algoritmos) e o histórico persistido no SQLite.
-3. **Comparação dos modelos:** apresenta matrizes de confusão e métricas exclusivamente sobre os **12 casos oficiais** (subconjunto balanceado de 6 negativos e 6 positivos).
-4. **Avaliação no teste (60):** seção independente que avalia automaticamente os dois modelos já treinados sobre todos os **60 registros do conjunto de teste**, sem misturar com os experimentos manuais.
+1. **Classificação:** selecione o método, informe os 13 atributos manualmente ou escolha um registro de teste ainda não salvo com esse método (com preenchimento opcional) e clique em **Realizar classificação**. Nada é gravado até clicar em **Salvar teste**.
+2. **Experimentos:** histórico dos testes salvos no SQLite, com exportação em CSV, exclusão individual e edição da classe real dos testes personalizados.
+3. **Comparação dos modelos:** métricas dos testes salvos com classe real conhecida, usando apenas registros testados com os dois métodos.
+4. **Avaliação no teste (60):** avaliação automática e independente dos dois modelos sobre todos os 60 registros do conjunto de teste.
 5. **Base de dados:** origem, pré-processamento, dicionário de atributos e explicabilidade global dos modelos.
 
 ## Base de dados
@@ -37,9 +37,9 @@ São 303 registros. Removemos 6 com valores ausentes e dividimos os 297 restante
 
 ## Resultados
 
-### Experimentos oficiais pela interface (12 casos balanceados — 24 classificações)
+### Testes salvos pela interface (12 casos balanceados — 24 classificações)
 
-Os 12 casos oficiais são um subconjunto balanceado (6 positivos e 6 negativos) retirado dos 60 registros de teste, classificados pelos dois métodos na interface.
+Os 12 casos são um subconjunto balanceado (6 positivos e 6 negativos) retirado dos 60 registros de teste, classificados pelos dois métodos na interface.
 
 | Método | VP | FP | VN | FN | Acurácia | Precisão | Recall | F-Score |
 |---|---|---|---|---|---|---|---|---|
@@ -57,7 +57,7 @@ Avaliação reproduzível dos mesmos modelos já treinados sobre todos os 60 reg
 | Árvore de Decisão | 22 | 3 | 29 | 6 | 85,00% | 88,00% | 78,57% | 83,02% |
 | Regressão Logística | 20 | 3 | 29 | 8 | 81,67% | 86,96% | 71,43% | 78,43% |
 
-Mais detalhes no [relatório final](reports/relatorio_final.pdf) e na [metodologia](docs/metodologia.md).
+Mais detalhes na [metodologia](docs/metodologia.md).
 
 ## Pastas
 
@@ -66,7 +66,6 @@ Mais detalhes no [relatório final](reports/relatorio_final.pdf) e na [metodolog
 - `data/`: base original e processada
 - `models/`: modelos treinados
 - `experiments/`: casos, gabarito e registros dos testes
-- `reports/`: relatório e tabelas já entregues
 
 ## Referência
 

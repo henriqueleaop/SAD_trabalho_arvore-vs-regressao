@@ -1,6 +1,6 @@
 """Casos de demonstração SINTÉTICOS (não são pacientes nem registros da base).
 
-Usados na apresentação (modo Classificação livre) e nas verificações técnicas.
+Usados na apresentação e nas verificações técnicas.
 Os valores foram definidos manualmente apenas para exercitar a interface; não correspondem
 a nenhum dos 12 casos oficiais (isso é conferido por scripts/verify.py).
 """

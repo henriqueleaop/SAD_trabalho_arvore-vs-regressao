@@ -25,10 +25,6 @@ from sklearn.metrics import (
 
 from src import config
 
-STATE_EMPTY = "sem resultados"
-STATE_PARTIAL = "parcial"
-STATE_COMPLETE = "concluído"
-
 
 @dataclass(frozen=True)
 class Metrics:
@@ -95,94 +91,66 @@ def format_prob(value: float | None) -> str:
     return f"{value * 100:.2f}%".replace(".", ",")
 
 
-@dataclass
-class Evaluation:
-    """Situação dos experimentos oficiais para uma versão do treinamento."""
+BOTH_HIT = "Ambos acertaram"
+BOTH_MISS = "Ambos erraram"
+ONLY_TREE = "Só a árvore acertou"
+ONLY_LOGISTIC = "Só a regressão acertou"
 
-    state: str
-    counts: dict[str, int]
-    common_cases: list[str]
-    metrics_all: dict[str, Metrics]  # todos os registros de cada método
-    metrics_common: dict[str, Metrics]  # apenas casos avaliados pelos dois métodos
-    issues: list[str]
+
+@dataclass(frozen=True)
+class PairedEvaluation:
+    """Comparação pareada: um resultado de cada método para o mesmo registro de referência."""
+
+    pairs: pd.DataFrame  # record_id, true_class, pred_<método>, prob_<método>, situation
+    incomplete: dict[str, str]  # record_id -> método ausente
+    n_custom: int  # testes personalizados (sem registro de referência), fora das métricas
+    metrics: dict[str, Metrics]
 
     @property
-    def total(self) -> int:
-        return sum(self.counts.values())
-
-    @property
-    def is_complete(self) -> bool:
-        return self.state == STATE_COMPLETE
+    def n_pairs(self) -> int:
+        return len(self.pairs)
 
 
-def evaluate_records(records: pd.DataFrame) -> Evaluation:
-    """`records`: registros ATIVOS (colunas case_id, method, predicted_class, true_class)."""
-    counts = {m: 0 for m in config.METHODS}
-    per_method_cases: dict[str, set[str]] = {m: set() for m in config.METHODS}
-    metrics_all: dict[str, Metrics] = {}
+def _situation(tree_hit: bool, logistic_hit: bool) -> str:
+    if tree_hit and logistic_hit:
+        return BOTH_HIT
+    if tree_hit:
+        return ONLY_TREE
+    return ONLY_LOGISTIC if logistic_hit else BOTH_MISS
+
+
+def evaluate_pairs(tests: pd.DataFrame) -> PairedEvaluation:
+    """`tests`: testes salvos, do mais recente para o mais antigo.
+
+    Só entram testes com registro de referência e classe verdadeira conhecida. Se houver mais de
+    um teste do mesmo método para o mesmo registro, vale o mais recente.
+    """
+    valid = tests[tests["record_id"].notna() & tests["true_class"].notna()]
+    latest = valid.drop_duplicates(["record_id", "method"])
+    rows: list[dict] = []
+    incomplete: dict[str, str] = {}
+    for record_id, group in latest.groupby("record_id", sort=True):
+        by_method = {r["method"]: r for _, r in group.iterrows()}
+        missing = [m for m in config.METHODS if m not in by_method]
+        if missing:
+            incomplete[str(record_id)] = missing[0]
+            continue
+        true_class = int(group["true_class"].iloc[0])
+        row: dict[str, Any] = {"record_id": record_id, "true_class": true_class}
+        for method in config.METHODS:
+            row[f"pred_{method}"] = int(by_method[method]["predicted_class"])
+            row[f"prob_{method}"] = float(by_method[method]["probability"])
+        row["situation"] = _situation(
+            row[f"pred_{config.DECISION_TREE}"] == true_class,
+            row[f"pred_{config.LOGISTIC_REGRESSION}"] == true_class,
+        )
+        rows.append(row)
+    columns = ["record_id", "true_class"]
     for method in config.METHODS:
-        sub = records[records["method"] == method] if not records.empty else records
-        counts[method] = int(len(sub))
-        per_method_cases[method] = set(sub["case_id"]) if not sub.empty else set()
-        metrics_all[method] = compute_metrics(
-            sub["true_class"] if not sub.empty else [],
-            sub["predicted_class"] if not sub.empty else [],
-        )
-    common = sorted(set.intersection(*per_method_cases.values()))
-    metrics_common: dict[str, Metrics] = {}
-    for method in config.METHODS:
-        sub = (
-            records[(records["method"] == method) & (records["case_id"].isin(common))]
-            if not records.empty
-            else records
-        )
-        metrics_common[method] = compute_metrics(
-            sub["true_class"] if not sub.empty else [],
-            sub["predicted_class"] if not sub.empty else [],
-        )
-    issues = validate_final(records)
-    total = sum(counts.values())
-    if total == 0:
-        state = STATE_EMPTY
-    elif not issues:
-        state = STATE_COMPLETE
-    else:
-        state = STATE_PARTIAL
-    return Evaluation(state, counts, common, metrics_all, metrics_common, issues)
-
-
-def validate_final(records: pd.DataFrame) -> list[str]:
-    """Retorna a lista de inconsistências que impedem considerar o experimento concluído."""
-    issues: list[str] = []
-    expected_cases = set(config.CASE_IDS)
-    half = config.N_CASES_PER_CLASS
-    cases_by_method: dict[str, set[str]] = {}
-    for method, label in config.METHODS.items():
-        sub = records[records["method"] == method] if not records.empty else records
-        n = len(sub)
-        if n != config.N_CASES:
-            issues.append(f"{label}: {n} de {config.N_CASES} registros válidos.")
-        if not sub.empty and sub["case_id"].duplicated().any():
-            issues.append(f"{label}: casos duplicados entre registros ativos.")
-        cases = set(sub["case_id"]) if not sub.empty else set()
-        cases_by_method[method] = cases
-        if cases and not cases <= expected_cases:
-            issues.append(f"{label}: casos desconhecidos {sorted(cases - expected_cases)}.")
-        if n == config.N_CASES:
-            pos = int((sub["true_class"] == 1).sum())
-            neg = int((sub["true_class"] == 0).sum())
-            if pos != half or neg != half:
-                issues.append(
-                    f"{label}: esperados {half} positivos e {half} negativos "
-                    f"(obtidos {pos} e {neg})."
-                )
-            m = compute_metrics(sub["true_class"], sub["predicted_class"])
-            if m.tp + m.fn != half or m.tn + m.fp != half or m.n != config.N_CASES:
-                issues.append(f"{label}: contagens VP/FP/VN/FN inconsistentes.")
-    sets = list(cases_by_method.values())
-    if len(sets) == 2 and sets[0] != sets[1]:
-        issues.append("Os dois métodos não foram avaliados exatamente nos mesmos casos.")
-    return issues
+        columns += [f"pred_{method}", f"prob_{method}"]
+    pairs = pd.DataFrame(rows, columns=[*columns, "situation"])
+    metrics = {m: compute_metrics(pairs["true_class"], pairs[f"pred_{m}"]) for m in config.METHODS}
+    return PairedEvaluation(pairs, incomplete, len(tests) - len(valid), metrics)
 
 
 @dataclass(frozen=True)
@@ -213,8 +181,7 @@ def evaluate_test_set(
     X_test = ordered[list(FEATURE_NAMES)].copy()
     y_test = ordered[TARGET].astype(int).to_numpy()
     dist = {
-        int(k): int(v)
-        for k, v in ordered[TARGET].astype(int).value_counts().sort_index().items()
+        int(k): int(v) for k, v in ordered[TARGET].astype(int).value_counts().sort_index().items()
     }
     pred_table = pd.DataFrame({RECORD_ID: ordered[RECORD_ID], "true_class": y_test})
     metrics_by_method: dict[str, Metrics] = {}
