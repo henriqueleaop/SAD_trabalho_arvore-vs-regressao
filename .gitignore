@@ -3,11 +3,8 @@
 venv/
 __pycache__/
 *.py[cod]
-.pytest_cache/
 .ruff_cache/
 .mypy_cache/
-.coverage
-htmlcov/
 
 # IDE e sistema
 .vscode/
@@ -19,13 +16,6 @@ Thumbs.db
 # Configurações locais
 .env
 *.log
-
-# Bancos temporários de testes
-*.tmp.sqlite3
-tests/**/*.sqlite3
-
-# Figuras intermediárias geradas junto aos relatórios
-reports/_figuras_*/
 
 # Backup local
 backup/

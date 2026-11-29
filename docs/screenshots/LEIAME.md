@@ -12,4 +12,4 @@ Capture estas imagens **durante o uso real do sistema** (nada de mockups ou imag
 | `06_matrizes_confusao.png` | Matrizes de confusão na página Comparação dos modelos |
 | `07_comparacao_modelos.png` | Cards/tabela/gráfico de métricas e análise na página Comparação |
 
-Dicas (Windows): `Win + Shift + S` para recortar a tela; use zoom do navegador em 100% e a janela maximizada. O gerador do relatório preserva a proporção das imagens e informa exatamente quais arquivos estão ausentes.
+Dicas (Windows): `Win + Shift + S` para recortar a tela; use zoom do navegador em 100% e a janela maximizada.

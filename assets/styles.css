@@ -61,4 +61,11 @@ h1, h2, h3 { color: var(--cd-navy); letter-spacing: -0.01em; }
 
 .cd-step { color: var(--cd-muted); font-size: 0.85rem; }
 
+.cd-ref {
+  color: var(--cd-teal);
+  font-size: 0.78rem;
+  font-weight: 500;
+  margin: -0.45rem 0 0.55rem 0.1rem;
+}
+
 section[data-testid="stSidebar"] { border-right: 1px solid var(--cd-border); }

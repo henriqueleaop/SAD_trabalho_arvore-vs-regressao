@@ -251,3 +251,37 @@ def assert_disjoint(train: pd.DataFrame, test: pd.DataFrame) -> None:
 def features_and_target(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
     """Separa X (13 atributos originais, sem ID nem alvo) e y (alvo binário)."""
     return df[list(FEATURE_NAMES)].copy(), df[TARGET].copy()
+
+
+def load_test_dataset(
+    clean_path: Path = config.CLEAN_FILE,
+    split_path: Path = config.SPLIT_FILE,
+) -> pd.DataFrame:
+    """Carrega exatamente o conjunto de teste persistido no treinamento (sem redividir).
+
+    Retorna DataFrame ordenado por `record_id` contendo `record_id`, os 13 atributos de
+    `FEATURE_NAMES` e `target`.
+    """
+    if not clean_path.exists():
+        raise FileNotFoundError(f"Base limpa ausente: {clean_path}. Execute scripts/setup.py")
+    if not split_path.exists():
+        raise FileNotFoundError(
+            f"Arquivo de divisão treino/teste ausente: {split_path}. Execute scripts/setup.py"
+        )
+    clean = pd.read_csv(clean_path, dtype={RECORD_ID: str})
+    split = pd.read_csv(split_path, dtype={RECORD_ID: str, "subset": str})
+    test_ids = set(split.loc[split["subset"] == "teste", RECORD_ID])
+    train_ids = set(split.loc[split["subset"] == "treinamento", RECORD_ID])
+    if test_ids & train_ids:
+        raise DatasetError("Interseção de identificadores entre treinamento e teste.")
+    test_df = (
+        clean.loc[clean[RECORD_ID].isin(test_ids), [RECORD_ID, *FEATURE_NAMES, TARGET]]
+        .sort_values(RECORD_ID)
+        .reset_index(drop=True)
+    )
+    if len(test_df) != len(test_ids):
+        raise DatasetError(
+            f"Divisão inconsistente: {len(test_ids)} IDs de teste no split, "
+            f"mas {len(test_df)} encontrados na base limpa."
+        )
+    return test_df

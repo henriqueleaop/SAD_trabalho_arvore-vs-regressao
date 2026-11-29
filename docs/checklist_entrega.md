@@ -2,7 +2,7 @@
 
 Atualizado em 30/11/2026.
 
-- [x] Sistema funcional (interface iniciada e páginas verificadas; `pytest` e `scripts/verify.py` aprovados).
+- [x] Sistema funcional (interface iniciada e páginas verificadas; `scripts/verify.py` aprovado).
 - [x] Árvore de Decisão treinada (`models/decision_tree.joblib`, profundidade 4, 14 folhas).
 - [x] Regressão Logística treinada (`models/logistic_regression.joblib`).
 - [x] Base oficial identificada (UCI Heart Disease — Cleveland, DOI 10.24432/C52P4X, SHA-256 conferido).

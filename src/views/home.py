@@ -73,8 +73,10 @@ def render() -> None:
             "4. One-Hot Encoding nas categóricas; padronização numérica apenas na Regressão "
             "Logística.\n"
             f"5. Limiar fixo de {config.THRESHOLD:.1f} para os dois métodos.\n"
-            "6. 12 casos do conjunto de teste (6 positivos e 6 negativos), classificados "
-            "pela interface, um caso por vez."
+            f"6. 12 casos oficiais (subconjunto balanceado de 6 positivos e 6 negativos dos "
+            f"{md['data']['n_test']} registros de teste), classificados pela interface com os "
+            "dois métodos, além da avaliação automática separada de todos os "
+            f"{md['data']['n_test']} registros de teste."
         )
     with right:
         st.subheader("Métodos")
@@ -105,7 +107,10 @@ def render() -> None:
     st.subheader("Como começar")
     st.markdown(
         "Acesse **Classificação** no menu lateral, escolha o modo (livre ou experimento "
-        "oficial), informe os 13 atributos, selecione o método e clique em **Realizar "
-        "classificação**. Para os experimentos oficiais, utilize o caderno "
-        "`experiments/casos_manuais.pdf`."
+        "oficial), selecione um caso de referência da base de teste (se desejar) ou informe "
+        "os 13 atributos manualmente, escolha o método e clique em **Realizar classificação**. "
+        "Os valores de referência aparecem diretamente junto a cada campo (sem revelar a "
+        "classe verdadeira). Para comparar os dois métodos nos 12 casos oficiais, acesse "
+        "**Comparação dos modelos**; para a avaliação automática completa dos 60 registros "
+        "de teste, acesse **Avaliação no teste (60)**."
     )

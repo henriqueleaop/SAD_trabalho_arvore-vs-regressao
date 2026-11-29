@@ -58,6 +58,27 @@ def case_values(case_id: str, cases: pd.DataFrame) -> dict[str, float | int]:
     return out
 
 
+def official_record_map(answer_key: pd.DataFrame) -> dict[str, str]:
+    """Mapeia `case_id` (C01–C12) -> `record_id` (CLE-NNN), sem expor a classe verdadeira."""
+    return dict(zip(answer_key["case_id"], answer_key[RECORD_ID], strict=True))
+
+
+def test_record_values(record_id: str, test_df: pd.DataFrame) -> dict[str, float | int]:
+    """Extrai apenas os 13 atributos de entrada de um registro do conjunto de teste.
+
+    Nunca retorna o rótulo verdadeiro (`target`).
+    """
+    row = test_df.loc[test_df[RECORD_ID] == record_id]
+    if len(row) != 1:
+        raise KeyError(f"Registro {record_id} não encontrado no conjunto de teste.")
+    r = row.iloc[0]
+    out: dict[str, float | int] = {}
+    for name in FEATURE_NAMES:
+        feat = FEATURES_BY_NAME[name]
+        out[name] = round(float(r[name]), feat.decimals) if feat.is_numeric else int(r[name])
+    return out
+
+
 def compare_transcription(expected: Mapping[str, Any], typed: Mapping[str, Any]) -> list[str]:
     """Retorna os atributos digitados que divergem do caderno (comparação decimal tolerante)."""
     mismatched: list[str] = []

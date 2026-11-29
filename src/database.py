@@ -267,11 +267,6 @@ def insert_free(
         return int(cur.lastrowid)
 
 
-def count_free(db_path: Path | None = None) -> int:
-    with closing(connect(db_path)) as conn:
-        return int(conn.execute("SELECT COUNT(*) FROM free_runs").fetchone()[0])
-
-
 def iter_official_counts(
     training_version: str, db_path: Path | None = None
 ) -> Iterator[tuple[str, int]]:

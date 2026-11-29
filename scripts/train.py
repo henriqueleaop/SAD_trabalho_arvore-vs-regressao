@@ -13,9 +13,9 @@ import sys
 import _bootstrap  # noqa: F401
 
 from src import config
+from src.casebook import build_casebook_pdf
 from src.database import official_runs_df
 from src.experiments import load_cases
-from src.report import build_casebook_pdf
 from src.training import ArtifactPaths, artifacts_exist, run_training
 
 

@@ -16,8 +16,3 @@ ignore = ["B008", "E501"]  # comprimento de linha é tratado pelo ruff format
 
 [tool.ruff.lint.isort]
 known-first-party = ["src"]
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-addopts = "-q"
-filterwarnings = ["ignore::DeprecationWarning:streamlit.*"]

@@ -20,7 +20,7 @@ from src.views import (  # noqa: E402
     dataset,
     experiments,
     home,
-    reports,
+    test_evaluation,
 )
 
 common.inject_css()
@@ -54,9 +54,14 @@ pages = [
         url_path="comparacao",
     ),
     st.Page(
+        test_evaluation.render,
+        title="Avaliação no teste (60)",
+        icon=":material/analytics:",
+        url_path="avaliacao-teste",
+    ),
+    st.Page(
         dataset.render, title="Base de dados", icon=":material/database:", url_path="base-de-dados"
     ),
-    st.Page(reports.render, title="Relatório", icon=":material/description:", url_path="relatorio"),
 ]
 nav = st.navigation(pages, position="sidebar")
 common.sidebar_status(common.get_artifacts())

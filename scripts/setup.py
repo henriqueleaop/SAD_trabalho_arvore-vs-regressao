@@ -19,10 +19,10 @@ import _bootstrap  # noqa: F401
 from train import train
 
 from src import config
+from src.casebook import build_casebook_pdf
 from src.database import init_db, official_runs_df
 from src.dataset import DatasetError, count_records, download_dataset, verify_raw_file
 from src.experiments import load_cases
-from src.report import build_casebook_pdf
 
 
 def ensure_dataset() -> None:
@@ -71,8 +71,6 @@ def main() -> int:
         build_casebook_pdf(load_cases(), config.CASES_PDF_FILE, metadata["training_version"])
         print(f"Caderno de casos gerado: {config.CASES_PDF_FILE}")
     init_db()
-    for d in (config.REPORTS_DIR, config.SCREENSHOTS_DIR):
-        d.mkdir(parents=True, exist_ok=True)
     n = len(official_runs_df(metadata["training_version"]))
     print(
         f"Banco de experimentos: {config.DB_FILE} — {n} de {2 * config.N_CASES} "

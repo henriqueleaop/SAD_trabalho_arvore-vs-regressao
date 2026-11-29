@@ -1,20 +1,19 @@
 """Exportações CSV compatíveis com planilhas em português do Brasil.
 
 Formato: separador ';', decimal ',', codificação UTF-8 com BOM (abre corretamente no Excel).
-Os mesmos DataFrames alimentam a interface, os CSVs e o relatório PDF.
+Os mesmos DataFrames alimentam as tabelas da interface e os CSVs baixados.
 """
 
 from __future__ import annotations
 
 import io
 import json
-from pathlib import Path
 
 import pandas as pd
 
 from src import config
-from src.experiments import comparison_by_case, history_table
-from src.metrics import Evaluation, Metrics
+from src.experiments import comparison_by_case
+from src.metrics import Evaluation, Metrics, TestSetEvaluation
 
 CSV_KW = {"sep": ";", "decimal": ",", "index": False}
 ENCODING = "utf-8-sig"
@@ -56,6 +55,12 @@ def metrics_export(evaluation: Evaluation) -> pd.DataFrame:
     return df
 
 
+def test_metrics_export(evaluation: TestSetEvaluation) -> pd.DataFrame:
+    df = metrics_table(evaluation.metrics, formatted=False)
+    df.insert(1, "Escopo", f"Conjunto de teste completo ({evaluation.n_records} registros)")
+    return df
+
+
 def metadata_export(metadata: dict) -> pd.DataFrame:
     d = metadata["data"]
     rows = [
@@ -85,10 +90,6 @@ def metadata_export(metadata: dict) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["Item", "Valor"])
 
 
-def experiments_export(records_all: pd.DataFrame) -> pd.DataFrame:
-    return history_table(records_all)
-
-
 def cases_export(records_active: pd.DataFrame) -> pd.DataFrame:
     return comparison_by_case(records_active)
 
@@ -97,9 +98,3 @@ def to_csv_bytes(df: pd.DataFrame) -> bytes:
     buf = io.StringIO()
     df.to_csv(buf, **CSV_KW)
     return buf.getvalue().encode(ENCODING)
-
-
-def write_csv(df: pd.DataFrame, path: Path) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    df.to_csv(path, encoding=ENCODING, **CSV_KW)
-    return path

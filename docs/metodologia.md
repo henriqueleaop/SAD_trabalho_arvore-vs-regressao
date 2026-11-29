@@ -81,11 +81,17 @@ Classe 1 se `P(classe 1) ≥ 0,5`; caso contrário, classe 0 — para os dois m�
 
 ## 10. Estratégia experimental
 
-- 12 casos selecionados **somente do conjunto de teste**: 6 da classe 0 e 6 da classe 1, por sorteio pseudoaleatório reprodutível (`numpy.random.default_rng(42)`) sobre os IDs ordenados, com embaralhamento final; identificadores C01–C12.
-- A seleção usa apenas a classe verdadeira: nenhuma previsão, probabilidade ou concordância entre modelos foi calculada sobre esses casos durante a preparação.
-- Caderno (`experiments/casos_manuais.pdf`) sem rótulos; gabarito separado (`experiments/gabarito.csv`), usado apenas para conferir os registros e calcular métricas.
-- Cada caso é informado e classificado pelos dois métodos pela interface (24 classificações). O sistema compara os valores informados com o caderno antes de classificar e só então registra.
-- Avaliação complementar: validação cruzada estratificada de 5 dobras **somente no treinamento** (registrada em `metadata.json`, separada dos 24 experimentos). O conjunto de teste não é avaliado automaticamente, pois contém os casos oficiais.
+- **Experimentos oficiais pela interface (12 casos × 2 métodos = 24 classificações):**
+  - 12 casos selecionados **somente do conjunto de teste**: 6 da classe 0 e 6 da classe 1 (subconjunto balanceado dos 60 registros de teste), por sorteio pseudoaleatório reprodutível (`numpy.random.default_rng(42)`) sobre os IDs ordenados, com embaralhamento final; identificadores `C01`–`C12` vinculados aos respectivos `CLE-NNN`.
+  - A seleção usa apenas a classe verdadeira: nenhuma previsão, probabilidade ou concordância entre modelos foi calculada sobre esses casos durante a preparação.
+  - Na tela **Classificação**, selecionar um caso exibe os 13 atributos de referência diretamente abaixo dos respectivos campos (sem revelar a classe verdadeira), permitindo digitação manual ou preenchimento opcional por botão (que apenas transfere os valores, sem escolher algoritmo, classificar ou registrar). O caderno (`experiments/casos_manuais.pdf`) permanece disponível como apoio; o gabarito (`experiments/gabarito.csv`) é consultado apenas no backend para registro e apuração das métricas.
+  - Cada caso é classificado pelos dois métodos pela interface mediante clique explícito em **Realizar classificação**. O sistema confere a correspondência dos 13 valores antes de classificar e registrar, impedindo duplicidade por caso/método.
+- **Avaliação automática no conjunto de teste completo (60 registros):**
+  - Seção independente (**Avaliação no teste (60)**) que aplica os dois modelos já treinados exatamente aos mesmos 60 registros reservados no split 80/20 (`data/processed/divisao_treino_teste.csv`, `subset = teste`), sem alterar modelos nem misturar os resultados aos 24 experimentos da interface.
+  - Os rótulos reais do conjunto de teste são usados exclusivamente para avaliação (nunca para treino, ajuste de hiperparâmetros ou seleção de casos).
+- **Classificação livre / demonstração:**
+  - Permite informar livremente os 13 atributos ou consultar qualquer um dos 60 registros de teste como referência (sem revelar o rótulo). As execuções livres são gravadas em `free_runs`, totalmente separadas dos experimentos oficiais e das métricas.
+- **Avaliação complementar no treinamento:** validação cruzada estratificada de 5 dobras **somente nos 237 registros de treinamento** (registrada em `metadata.json`, exibida em **Base de dados**).
 
 ## 11. Métricas
 

@@ -41,7 +41,7 @@ if errorlevel 1 goto falha_instalacao
 
 :iniciar
 echo Iniciando o CardioDecision...
-robocopy "%ORIGEM%" "%COPIA%" /MIR /XD "%~dp0python" .venv .git .pytest_cache .ruff_cache __pycache__ backup /NFL /NDL /NJH /NJS /NP >nul
+robocopy "%ORIGEM%" "%COPIA%" /MIR /XD "%~dp0python" .venv .git .ruff_cache __pycache__ backup /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 goto falha_copia
 cd /d "%COPIA%"
 if /i "%~1"=="sem-navegador" goto servidor

@@ -14,10 +14,11 @@ from src.views import common
 PALETTE = {config.DECISION_TREE: "#0D9488", config.LOGISTIC_REGRESSION: "#0F172A"}
 
 
-def confusion_heatmap(m: Metrics, title: str) -> go.Figure:
+def confusion_heatmap(m: Metrics, title: str, zmax: int | None = None) -> go.Figure:
     labels = [["VN", "FP"], ["FN", "VP"]]
     z = m.matrix
     text = [[f"{labels[r][c]}<br><b>{z[r][c]}</b>" for c in range(2)] for r in range(2)]
+    scale_max = zmax if zmax is not None else max(1, config.N_CASES_PER_CLASS)
     fig = go.Figure(
         go.Heatmap(
             z=z,
@@ -28,7 +29,7 @@ def confusion_heatmap(m: Metrics, title: str) -> go.Figure:
             textfont={"size": 18},
             colorscale=[[0, "#F8FAFC"], [1, "#5EEAD4"]],
             zmin=0,
-            zmax=max(1, config.N_CASES_PER_CLASS),
+            zmax=scale_max,
             showscale=False,
             hovertemplate="Real: %{y}<br>Prevista: %{x}<br>Quantidade: %{z}<extra></extra>",
         )
@@ -79,13 +80,21 @@ def metrics_bars(metrics: dict[str, Metrics]) -> go.Figure:
 def render() -> None:
     common.page_header(
         "Comparação dos modelos",
-        "Métricas calculadas exclusivamente a partir do histórico oficial de experimentos.",
+        "Métricas calculadas exclusivamente a partir dos 12 casos oficiais "
+        "(24 experimentos pela interface — subconjunto balanceado dos 60 registros de teste).",
     )
     art = common.get_artifacts()
     if art is None:
         return
     ev = common.evaluation_for(art.version)
     analysis = comparative_analysis(ev)
+
+    st.caption(
+        "Estes resultados referem-se apenas aos **12 casos oficiais** (6 negativos e 6 positivos), "
+        "que formam um subconjunto balanceado dos 60 registros de teste. Para consultar a "
+        "avaliação automática completa de todos os 60 registros de teste (mantida em separado), "
+        "acesse **Avaliação no teste (60)** no menu lateral."
+    )
 
     if ev.total == 0:
         st.info(

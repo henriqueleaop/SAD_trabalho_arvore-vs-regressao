@@ -4,11 +4,16 @@ Regras:
 - a classificação só ocorre ao clicar em "Realizar classificação";
 - os valores digitados são preservados ao trocar o método (e de página);
 - se dados ou método mudarem, o resultado anterior deixa de ser exibido;
-- no modo oficial, selecionar um caso NÃO preenche campos, NÃO chama o modelo e NÃO
-  revela o rótulo; a transcrição é validada antes de classificar e registrar.
+- selecionar um caso de referência exibe os 13 atributos junto aos campos (sem revelar a
+  classe verdadeira) e oferece um botão opcional para transferir os valores ao formulário,
+  sem selecionar método, sem chamar o modelo e sem registrar resultados;
+- no modo oficial, a correspondência com o caso selecionado é conferida antes de classificar
+  e registrar.
 """
 
 from __future__ import annotations
+
+import html
 
 import plotly.graph_objects as go
 import streamlit as st
@@ -22,7 +27,13 @@ from src.database import (
     insert_official,
     replace_official,
 )
-from src.experiments import case_values, compare_transcription, true_class_for
+from src.experiments import (
+    case_values,
+    compare_transcription,
+    official_record_map,
+    test_record_values,
+    true_class_for,
+)
 from src.explainability import (
     logistic_contributions,
     tree_decision_path,
@@ -33,6 +44,7 @@ from src.schema import (
     FEATURES,
     FEATURES_BY_NAME,
     GROUPS,
+    RECORD_ID,
     InputValidationError,
     distribution_warnings,
     validate_inputs,
@@ -43,7 +55,7 @@ RESULT_KEY = "cls_result"
 
 
 # ------------------------------------------------------------------ formulário
-def _field(feat) -> None:
+def _field(feat, ref_value=None) -> None:
     key = f"f_{feat.name}"
     help_text = f"{feat.description} (código original na base: {feat.name})"
     if feat.is_numeric:
@@ -80,6 +92,30 @@ def _field(feat) -> None:
             key=key,
             help=help_text,
         )
+    if ref_value is not None:
+        st.markdown(
+            f'<div class="cd-ref">Referência: {html.escape(feat.format_value(ref_value))}</div>',
+            unsafe_allow_html=True,
+        )
+
+
+def _fill_from_reference(values: dict[str, float | int]) -> None:
+    """Transfere apenas os 13 valores de referência para os campos do formulário.
+
+    Não seleciona o algoritmo, não executa a classificação nem registra resultados.
+    """
+    for feat in FEATURES:
+        val = values[feat.name]
+        if feat.is_numeric:
+            st.session_state[f"f_{feat.name}"] = (
+                int(round(float(val)))
+                if feat.decimals == 0
+                else float(round(float(val), feat.decimals))
+            )
+        else:
+            st.session_state[f"f_{feat.name}"] = int(val)
+    st.session_state.pop(RESULT_KEY, None)
+    st.session_state.pop("cls_errors", None)
 
 
 def _clear_form() -> None:
@@ -420,37 +456,125 @@ def render() -> None:
             help="Escolha um método por execução. Os atributos são preservados ao trocar.",
         )
 
+    rec_map = official_record_map(art.answer_key)
+    ref_values: dict[str, float | int] | None = None
+    ref_title = ""
+
     if st.session_state["cls_mode"] == common.MODE_OFFICIAL:
-        cc1, cc2 = st.columns([1, 2], gap="large")
-        with cc1:
-            st.selectbox(
-                "Caso oficial",
-                list(config.CASE_IDS),
-                key="cls_case",
-                index=None,
-                placeholder="Selecione C01 a C12",
-                help="Selecionar o caso não preenche os campos nem executa o modelo.",
+        ev = common.evaluation_for(art.version)
+        with st.container(border=True):
+            st.progress(
+                ev.total / (2 * config.N_CASES),
+                text=(
+                    f"Progresso dos experimentos oficiais: {ev.total} de {2 * config.N_CASES} "
+                    f"classificações ({config.N_CASES} casos balanceados do teste × 2 algoritmos)"
+                ),
             )
-        with cc2:
+            cc1, cc2, cc3 = st.columns([2, 2, 2], gap="medium")
+            with cc1:
+                st.selectbox(
+                    "Caso oficial (12 casos do teste)",
+                    list(config.CASE_IDS),
+                    key="cls_case",
+                    index=None,
+                    placeholder="Selecione C01 a C12",
+                    format_func=lambda cid: f"{cid} — Registro {rec_map.get(cid, cid)}",
+                    help=(
+                        "Selecionar o caso exibe os 13 atributos de referência junto aos campos, "
+                        "sem revelar a classe verdadeira nem executar o modelo."
+                    ),
+                )
             case = st.session_state.get("cls_case")
             if case:
-                status = []
-                for m, label in config.METHODS.items():
-                    done = get_active(case, m, art.version) is not None
-                    status.append(
-                        common.tag(
-                            f"{label}: {'registrado' if done else 'pendente'}",
-                            "info" if done else "warn",
+                ref_values = case_values(case, art.cases)
+                ref_title = f"{case} (Registro {rec_map.get(case, case)})"
+                with cc2:
+                    status = []
+                    for m, label in config.METHODS.items():
+                        done = get_active(case, m, art.version) is not None
+                        status.append(
+                            common.tag(
+                                f"{label}: {'registrado' if done else 'pendente'}",
+                                "info" if done else "warn",
+                            )
                         )
+                    st.markdown(
+                        "<div style='margin-top:1.9rem'>" + " ".join(status) + "</div>",
+                        unsafe_allow_html=True,
                     )
-                st.markdown(
-                    "<div style='margin-top:1.9rem'>" + " ".join(status) + "</div>",
-                    unsafe_allow_html=True,
+                with cc3:
+                    st.markdown("<div style='margin-top:1.7rem'></div>", unsafe_allow_html=True)
+                    st.button(
+                        "Preencher campos com este caso",
+                        type="secondary",
+                        width="stretch",
+                        on_click=_fill_from_reference,
+                        args=(ref_values,),
+                        help=(
+                            "Transfere apenas os 13 valores de referência para o formulário. "
+                            "Não seleciona algoritmo, não classifica e não registra."
+                        ),
+                    )
+            st.caption(
+                "Os 12 casos oficiais são um subconjunto balanceado (6 negativos e 6 positivos) "
+                "dos 60 registros de teste. Os valores de referência aparecem abaixo de cada "
+                "campo (sem expor a classe verdadeira) para preenchimento manual ou pelo botão "
+                "opcional; o sistema confere a correspondência antes de classificar e registrar. "
+                "O caderno `experiments/casos_manuais.pdf` segue disponível como material de apoio."
+            )
+    else:
+        with st.container(border=True):
+            fc1, fc2 = st.columns([3, 2], gap="medium")
+            test_ids = list(art.test_df[RECORD_ID])
+            with fc1:
+                st.selectbox(
+                    f"Referência opcional da base de teste ({len(test_ids)} registros)",
+                    test_ids,
+                    key="cls_free_record",
+                    index=None,
+                    placeholder="Nenhum — inserir dados livremente",
+                    help=(
+                        "Permite consultar qualquer um dos 60 registros de teste sem revelar a "
+                        "classe verdadeira. Classificações livres não entram nas métricas oficiais."
+                    ),
                 )
-        st.caption(
-            "Digite manualmente os valores do caderno `experiments/casos_manuais.pdf`. "
-            "O sistema confere a transcrição antes de classificar e registrar."
-        )
+            selected_rid = st.session_state.get("cls_free_record")
+            if selected_rid:
+                ref_values = test_record_values(selected_rid, art.test_df)
+                ref_title = f"Registro {selected_rid}"
+                with fc2:
+                    st.markdown("<div style='margin-top:1.7rem'></div>", unsafe_allow_html=True)
+                    st.button(
+                        "Preencher campos com este registro",
+                        type="secondary",
+                        width="stretch",
+                        on_click=_fill_from_reference,
+                        args=(ref_values,),
+                        help=(
+                            "Transfere apenas os 13 valores para o formulário. "
+                            "Não seleciona algoritmo, não classifica e não registra."
+                        ),
+                    )
+            st.caption(
+                "Classificação livre / demonstração: digite os 13 atributos manualmente ou use "
+                "um registro do conjunto de teste como referência. Os resultados livres não "
+                "alteram o progresso dos 24 testes nem entram nas métricas oficiais."
+            )
+
+    if ref_values is not None:
+        with st.expander(f"Tabela de referência — {ref_title} (13 atributos, sem rótulo)"):
+            st.dataframe(
+                [
+                    {
+                        "Atributo": f.label,
+                        "Código": f.name,
+                        "Valor de referência": f.format_value(ref_values[f.name]),
+                    }
+                    for f in FEATURES
+                ],
+                hide_index=True,
+                width="stretch",
+            )
 
     left, right = st.columns([1, 2], gap="medium")
     with left:
@@ -459,7 +583,7 @@ def render() -> None:
                 st.markdown(f"**{group}**")
                 for feat in FEATURES:
                     if feat.group == group:
-                        _field(feat)
+                        _field(feat, ref_values[feat.name] if ref_values else None)
     with right:
         with st.container(border=True):
             st.markdown(f"**{GROUPS[2]}**")
@@ -469,7 +593,7 @@ def render() -> None:
             for col, chunk in ((ec1, exams[:half]), (ec2, exams[half:])):
                 with col:
                     for feat in chunk:
-                        _field(feat)
+                        _field(feat, ref_values[feat.name] if ref_values else None)
 
     b1, b2, _ = st.columns([2, 2, 3])
     with b1:

@@ -6,7 +6,7 @@ import streamlit as st
 
 from src import config
 from src.database import training_versions_in_db
-from src.experiments import DONE, history_table, tracking_table
+from src.experiments import DONE, history_table, official_record_map, tracking_table
 from src.exports import cases_export, to_csv_bytes
 from src.views import common
 
@@ -20,8 +20,8 @@ def _style_status(value: str) -> str:
 def render() -> None:
     common.page_header(
         "Experimentos",
-        "Acompanhamento das 24 classificações oficiais "
-        "(12 casos × 2 métodos) realizadas pela interface.",
+        "Acompanhamento das 24 classificações oficiais (12 casos balanceados do conjunto de "
+        "teste × 2 métodos) realizadas pela interface.",
     )
     art = common.get_artifacts()
     if art is None:
@@ -52,12 +52,18 @@ def render() -> None:
     left, right = st.columns([2, 3], gap="large")
     with left:
         st.subheader("Acompanhamento por caso")
+        rec_map = official_record_map(art.answer_key)
         table = tracking_table(active)
+        table.insert(1, "Registro", table["Caso"].map(rec_map))
         st.dataframe(
             table.style.map(_style_status, subset=list(config.METHODS.values())),
             hide_index=True,
             width="stretch",
             height=470,
+        )
+        st.caption(
+            "Subconjunto balanceado (6 negativos e 6 positivos) retirado dos 60 registros "
+            "do conjunto de teste."
         )
     with right:
         st.subheader("Histórico das classificações oficiais")

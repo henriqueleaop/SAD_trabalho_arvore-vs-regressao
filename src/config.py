@@ -12,9 +12,6 @@ RAW_DIR = DATA_DIR / "raw"
 PROCESSED_DIR = DATA_DIR / "processed"
 MODELS_DIR = ROOT_DIR / "models"
 EXPERIMENTS_DIR = ROOT_DIR / "experiments"
-REPORTS_DIR = ROOT_DIR / "reports"
-DOCS_DIR = ROOT_DIR / "docs"
-SCREENSHOTS_DIR = DOCS_DIR / "screenshots"
 ASSETS_DIR = ROOT_DIR / "assets"
 
 # Arquivos
@@ -28,9 +25,6 @@ CASES_FILE = EXPERIMENTS_DIR / "casos_manuais.csv"
 CASES_PDF_FILE = EXPERIMENTS_DIR / "casos_manuais.pdf"
 ANSWER_KEY_FILE = EXPERIMENTS_DIR / "gabarito.csv"
 DB_FILE = EXPERIMENTS_DIR / "experimentos.sqlite3"
-REPORT_INFO_FILE = REPORTS_DIR / "dados_academicos.json"
-PRELIMINARY_REPORT_FILE = REPORTS_DIR / "relatorio_preliminar.pdf"
-FINAL_REPORT_FILE = REPORTS_DIR / "relatorio_final.pdf"
 
 # Fonte oficial
 DATASET_NAME = "Heart Disease — Cleveland"
@@ -103,14 +97,3 @@ DISCLAIMER = (
     "representam previsões computacionais baseadas em uma base de dados histórica e não "
     "substituem avaliação, diagnóstico ou acompanhamento por profissionais de saúde."
 )
-
-# Screenshots esperados no relatório final (capturados pelos integrantes).
-SCREENSHOTS: dict[str, str] = {
-    "01_visao_geral.png": "Tela de visão geral do sistema",
-    "02_formulario_preenchido.png": "Formulário de classificação preenchido",
-    "03_resultado_arvore.png": "Resultado da classificação com a Árvore de Decisão",
-    "04_resultado_regressao.png": "Resultado da classificação com a Regressão Logística",
-    "05_experimentos_concluidos.png": "Painel de experimentos com as 24 classificações",
-    "06_matrizes_confusao.png": "Matrizes de confusão dos dois métodos",
-    "07_comparacao_modelos.png": "Comparação das métricas dos modelos",
-}

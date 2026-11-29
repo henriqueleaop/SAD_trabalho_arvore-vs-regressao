@@ -9,8 +9,9 @@ Métricas indefinidas (divisão por zero) são representadas por None — nunca 
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -182,3 +183,53 @@ def validate_final(records: pd.DataFrame) -> list[str]:
     if len(sets) == 2 and sets[0] != sets[1]:
         issues.append("Os dois métodos não foram avaliados exatamente nos mesmos casos.")
     return issues
+
+
+@dataclass(frozen=True)
+class TestSetEvaluation:
+    """Avaliação automática dos modelos sobre todos os registros do conjunto de teste."""
+
+    n_records: int
+    class_distribution: dict[int, int]
+    threshold: float
+    metrics: dict[str, Metrics]
+    predictions: pd.DataFrame
+
+
+def evaluate_test_set(
+    models: Mapping[str, Any],
+    test_df: pd.DataFrame,
+    threshold: float = config.THRESHOLD,
+) -> TestSetEvaluation:
+    """Avalia os modelos já treinados exatamente sobre os mesmos registros de teste.
+
+    Reutiliza `compute_metrics` e aplica o mesmo limiar usado na classificação individual.
+    Não altera nem grava nenhum registro no banco de experimentos.
+    """
+    from src.prediction import apply_threshold, positive_class_index
+    from src.schema import FEATURE_NAMES, RECORD_ID, TARGET
+
+    ordered = test_df.sort_values(RECORD_ID).reset_index(drop=True)
+    X_test = ordered[list(FEATURE_NAMES)].copy()
+    y_test = ordered[TARGET].astype(int).to_numpy()
+    dist = {
+        int(k): int(v)
+        for k, v in ordered[TARGET].astype(int).value_counts().sort_index().items()
+    }
+    pred_table = pd.DataFrame({RECORD_ID: ordered[RECORD_ID], "true_class": y_test})
+    metrics_by_method: dict[str, Metrics] = {}
+    for method in config.METHODS:
+        pipe = models[method]
+        pos_idx = positive_class_index(pipe)
+        probs = np.asarray(pipe.predict_proba(X_test)[:, pos_idx], dtype=float)
+        preds = np.asarray([apply_threshold(float(p), threshold) for p in probs], dtype=int)
+        metrics_by_method[method] = compute_metrics(y_test, preds)
+        pred_table[f"pred_{method}"] = preds
+        pred_table[f"prob_{method}"] = probs
+    return TestSetEvaluation(
+        n_records=int(len(ordered)),
+        class_distribution=dist,
+        threshold=float(threshold),
+        metrics=metrics_by_method,
+        predictions=pred_table,
+    )

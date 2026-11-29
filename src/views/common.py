@@ -11,13 +11,20 @@ import streamlit as st
 
 from src import config
 from src.database import official_runs_df
+from src.dataset import load_test_dataset
 from src.experiments import load_answer_key, load_cases
-from src.metrics import evaluate_records
+from src.metrics import TestSetEvaluation, evaluate_records, evaluate_test_set
 from src.prediction import ModelArtifactError, load_metadata, load_model
 from src.schema import FEATURE_NAMES
 
 FORM_KEYS: tuple[str, ...] = tuple(f"f_{n}" for n in FEATURE_NAMES)
-PERSIST_KEYS: tuple[str, ...] = (*FORM_KEYS, "cls_mode", "cls_case", "cls_method")
+PERSIST_KEYS: tuple[str, ...] = (
+    *FORM_KEYS,
+    "cls_mode",
+    "cls_case",
+    "cls_free_record",
+    "cls_method",
+)
 
 MODE_FREE = "Classificação livre / demonstração"
 MODE_OFFICIAL = "Experimento oficial"
@@ -29,6 +36,7 @@ class Artifacts:
     models: dict
     cases: pd.DataFrame
     answer_key: pd.DataFrame
+    test_df: pd.DataFrame
 
     @property
     def version(self) -> str:
@@ -41,6 +49,8 @@ def _mtime_key() -> tuple:
         *config.MODEL_FILES.values(),
         config.CASES_FILE,
         config.ANSWER_KEY_FILE,
+        config.CLEAN_FILE,
+        config.SPLIT_FILE,
     ]
     return tuple(f.stat().st_mtime_ns if f.exists() else 0 for f in files)
 
@@ -49,7 +59,7 @@ def _mtime_key() -> tuple:
 def _load_artifacts(_key: tuple) -> Artifacts:
     metadata = load_metadata()
     models = {m: load_model(m, metadata) for m in config.METHODS}
-    return Artifacts(metadata, models, load_cases(), load_answer_key())
+    return Artifacts(metadata, models, load_cases(), load_answer_key(), load_test_dataset())
 
 
 def get_artifacts() -> Artifacts | None:
@@ -74,6 +84,7 @@ def init_form_state() -> None:
         st.session_state.setdefault(key, None)
     st.session_state.setdefault("cls_mode", MODE_FREE)
     st.session_state.setdefault("cls_case", None)
+    st.session_state.setdefault("cls_free_record", None)
     st.session_state.setdefault("cls_method", None)
 
 
@@ -83,6 +94,16 @@ def official_records(version: str, include_superseded: bool = False) -> pd.DataF
 
 def evaluation_for(version: str):
     return evaluate_records(official_records(version))
+
+
+@st.cache_data(show_spinner="Avaliando modelos no conjunto de teste…")
+def _cached_test_evaluation(_mtime: tuple) -> TestSetEvaluation:
+    art = _load_artifacts(_mtime)
+    return evaluate_test_set(art.models, art.test_df, art.metadata["threshold"])
+
+
+def test_set_evaluation() -> TestSetEvaluation:
+    return _cached_test_evaluation(_mtime_key())
 
 
 @st.cache_data
